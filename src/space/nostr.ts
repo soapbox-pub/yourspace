@@ -502,6 +502,47 @@ export function useFriendship(pubkey: string | undefined) {
   return { isFriend, change, ready: !user || !mine.isPending };
 }
 
+/**
+ * Changes the visitor's own name, picture, or bio.
+ *
+ * A profile is one event other apps write to as well, so the newest copy is
+ * fetched first and everything not being changed is kept.
+ */
+export function useSaveProfile() {
+  const { nostr } = useNostr();
+  const { user } = useCurrentUser();
+  const { config } = useAppContext();
+  const send = useSend();
+  const client = useQueryClient();
+  return useMutation({
+    mutationFn: async (edits: { name?: string; about?: string; picture?: string }) => {
+      if (!user) throw new Error('Sign in first.');
+      const relays = relayUrls([...config.relayMetadata.relays.map((relay) => relay.url), ...WIDE]);
+      const answers = await Promise.allSettled(
+        relays.map((url) => nostr.relay(url).query([{ kinds: [0], authors: [user.pubkey], limit: 1 }], { signal: AbortSignal.timeout(6000) })),
+      );
+      const answered = answers.flatMap((answer) => (answer.status === 'fulfilled' ? [answer.value] : []));
+      const latest = newest(answered.flat())[0] as NostrEvent | undefined;
+      if (!latest && answered.length < 3) throw new Error('Your profile didn’t load, so nothing was changed. Try again in a minute.');
+
+      let profile: Record<string, unknown> = {};
+      try {
+        profile = JSON.parse(latest?.content || '{}') as Record<string, unknown>;
+      } catch {
+        // Nothing readable to keep.
+      }
+      // Some apps show `display_name` first, so an old one would hide the new name.
+      if (edits.name !== undefined && profile.display_name) profile.display_name = edits.name;
+      return send({ kind: 0, content: JSON.stringify({ ...profile, ...edits }), tags: (latest?.tags ?? []).filter(([name]) => name !== 'client') });
+    },
+    onSuccess: (event) => {
+      client.setQueryData(['space', 'person', event.pubkey], toPerson(event));
+      void client.invalidateQueries({ queryKey: ['space', 'people'] });
+      void client.invalidateQueries({ queryKey: ['nostr'] });
+    },
+  });
+}
+
 export function useSetMood() {
   const send = useSend();
   const client = useQueryClient();

@@ -72,6 +72,17 @@ export function PersonLink({ person, className, children }: { person: Person; cl
   return <a className={className} href={href} title={person.name}>{children}</a>;
 }
 
+/** Plenty of old sites never got a certificate. A link out can go there, though nothing is ever loaded from one. */
+function plainHttp(text: string): string | undefined {
+  if (!/^http:\/\//i.test(text)) return undefined;
+  try {
+    const url = new URL(text);
+    return url.protocol === 'http:' ? url.href : undefined;
+  } catch {
+    return undefined;
+  }
+}
+
 /**
  * Where a link on the page goes: `page:slug` for another page of the site,
  * `popup:slug` for the same in a window over this one, a
@@ -93,7 +104,7 @@ export function useLink(target: unknown): { href?: string; onClick?: (event: Rea
   }
   if (/^(nostr:)?n(pub|profile)1[a-z0-9]+$/.test(text)) return { href: (standalone ? HOME : '') + '/' + text.replace(/^nostr:/, '') };
   if (/^(mailto|lightning):[^\s<>"]+$/i.test(text)) return { href: text };
-  const href = sanitizeUrl(/^[a-z]+:/i.test(text) ? text : 'https://' + text);
+  const href = plainHttp(text) ?? sanitizeUrl(/^[a-z]+:/i.test(text) ? text : 'https://' + text);
   return href ? { href, target: '_blank', rel: 'noopener noreferrer' } : {};
 }
 
@@ -217,7 +228,7 @@ export function Panel({ el, title, extra, children, flush }: { el: El; title?: s
   };
   const style = {
     ...set('--panel', el.p.cPanel), ...set('--panel-text', el.p.cText), ...set('--head', el.p.cHead),
-    ...set('--head-text', el.p.cHeadText), ...set('--border', el.p.cBorder),
+    ...set('--head-text', el.p.cHeadText), ...set('--own-head-text', el.p.cHeadText), ...set('--border', el.p.cBorder),
     ...(typeof el.p.fs === 'number' ? { fontSize: el.p.fs + 'px' } : {}),
   } as React.CSSProperties;
   const heading = title?.trim();

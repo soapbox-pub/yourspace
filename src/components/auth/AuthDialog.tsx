@@ -30,6 +30,7 @@ import {
 import { useNostrPublish } from '@/hooks/useNostrPublish';
 import { useUploadFile } from '@/hooks/useUploadFile';
 import { useCurrentUser } from '@/hooks/useCurrentUser';
+import { shrinkPicture } from '@/space/assets';
 import { generateSecretKey, getPublicKey, nip19 } from 'nostr-tools';
 
 interface AuthDialogProps {
@@ -333,13 +334,11 @@ const AuthDialog: React.FC<AuthDialogProps> = ({ isOpen, onClose }) => {
       toast({ title: 'Please select an image.', variant: 'destructive' });
       return;
     }
-    if (file.size > 5 * 1024 * 1024) {
-      toast({ title: 'Image too large (max 5MB).', variant: 'destructive' });
-      return;
-    }
 
     try {
-      const tags = await uploadFile(file);
+      // Redrawn smaller, which also drops the location phones write into photos.
+      const { blob } = await shrinkPicture(file);
+      const tags = await uploadFile(new File([blob], 'picture', { type: blob.type }));
       const url = tags[0]?.[1];
       if (url) setProfileData((prev) => ({ ...prev, picture: url }));
     } catch {

@@ -13,6 +13,8 @@ Live at [yourspace.live](https://yourspace.live).
 - Embed Spotify, SoundCloud, maps, TikTok, forms, Nostr posts, and other sites, or write your own HTML, CSS, and JavaScript.
 - Draw on the page, cut backgrounds out of pictures, and add filters, shadows, and gradients.
 - Turn any page of your site into a pop-up or a tab.
+- Change the name, picture, and bio on your Nostr profile from the account menu.
+- Stretch pictures, slideshows, and color bands across the whole window.
 - Share themes and sticker packs, and start from the layout of any published page whose author allows copying.
 - Edit on a phone. Tap to pick, drag to move, pinch to resize, hold to pick up.
 - Arrange the computer and phone layouts separately, or design one and let YourSpace work out the other.

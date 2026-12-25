@@ -445,6 +445,7 @@ export const DOING: WidgetDef[] = [
     fields: [
       { k: 'pics', label: 'Pictures', kind: 'images' }, { k: 'secs', label: 'Seconds each', kind: 'range', min: 0, max: 20, step: 1 },
       { k: 'fit', label: 'Fit', kind: 'select', options: [['cover', 'Fill the box'], ['contain', 'Show all of the picture']] },
+      { k: 'bleed', label: 'Stretch across the window', kind: 'toggle' },
     ],
     render: (el) => <Slideshow el={el} />,
   },

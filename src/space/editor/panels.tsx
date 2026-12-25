@@ -1,11 +1,12 @@
 import { useRef, useState } from 'react';
 import {
   AlignCenterHorizontal, AlignCenterVertical, AlignEndHorizontal, AlignEndVertical, AlignStartHorizontal, AlignStartVertical, AppWindow, ArrowDown, ArrowUp,
-  BringToFront, ChevronDown, ChevronUp, Copy, Eye, EyeOff, Group, Lock, LockOpen, Plus, SendToBack, Trash2, Ungroup, WandSparkles,
+  BringToFront, ChevronDown, ChevronUp, Copy, Eye, EyeOff, Group, Lock, LockOpen, PenLine, Plus, SendToBack, Trash2, Ungroup, WandSparkles,
 } from 'lucide-react';
 import { useNostr } from '@nostrify/react';
 import { useQuery } from '@tanstack/react-query';
 
+import { ProfileDialog } from '@/components/ProfileDialog';
 import { useCurrentUser } from '@/hooks/useCurrentUser';
 import { gifUrl } from '@/lib/gifcities';
 
@@ -243,6 +244,9 @@ export function Inspector({ editor, part }: { editor: Editor; part?: 'content' |
   const page = usePage(editor);
   const { sel, doc, device } = useEditor(editor, (state) => state);
   const [mine, setMine] = useState<'content' | 'style' | 'arrange'>('content');
+  const [profile, setProfile] = useState(false);
+  const { user } = useCurrentUser();
+  const signIn = useSignIn();
   const els = page.els.filter((el) => sel.includes(el.id));
   if (!els.length) return null;
   const [el] = els;
@@ -264,6 +268,8 @@ export function Inspector({ editor, part }: { editor: Editor; part?: 'content' |
           </div>
         </>
       )}
+      {tab === 'content' && alone && ['profile', 'about'].includes(el.type) && <button type="button" className="ed-btn ed-wide" onClick={() => (user ? setProfile(true) : signIn())}><PenLine size={16} aria-hidden="true" />Edit your name, picture, and bio</button>}
+      {profile && <ProfileDialog onClose={() => setProfile(false)} />}
       {(tab === 'content' || tab === 'style') && fields.filter((field) => !!field.style === (tab === 'style')).map((field) => (
         <FieldControl key={el.id + field.k} field={field} p={el.p} theme={doc.theme} set={(patch, key) => editor.props([el.id], patch, el.id + key)} />
       ))}

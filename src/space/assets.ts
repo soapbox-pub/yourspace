@@ -87,7 +87,7 @@ const MAX_SIDE = 1600;
 const MAX_BYTES = 20 * 1024 * 1024;
 
 /** Phone photos are far bigger than any page shows them. GIFs are left alone so they keep moving. */
-async function shrink(file: File): Promise<{ blob: Blob; width: number; height: number }> {
+export async function shrinkPicture(file: File): Promise<{ blob: Blob; width: number; height: number }> {
   const bitmap = await createImageBitmap(file).catch(() => {
     throw new Error('This browser can’t read that picture. Try a JPG, PNG, WebP, or GIF.');
   });
@@ -115,7 +115,7 @@ export async function addAsset(file: File): Promise<AddedAsset> {
   let blob: Blob = file;
   let size = { width: 0, height: 0 };
   if (file.type.startsWith('image/')) {
-    const { blob: small, ...rest } = await shrink(file);
+    const { blob: small, ...rest } = await shrinkPicture(file);
     blob = small;
     size = rest;
   }

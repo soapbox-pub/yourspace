@@ -1,4 +1,5 @@
-import { ChevronDown, LogOut, UserIcon, UserPlus } from 'lucide-react';
+import { useState } from 'react';
+import { ChevronDown, LogOut, PenLine, UserIcon, UserPlus } from 'lucide-react';
 import { Link } from 'react-router-dom';
 import { nip19 } from 'nostr-tools';
 import {
@@ -11,6 +12,7 @@ import {
 import { Avatar, AvatarFallback, AvatarImage } from '@/components/ui/avatar.tsx';
 import { Skeleton } from '@/components/ui/skeleton.tsx';
 import { useLoggedInAccounts, type Account } from '@/hooks/useLoggedInAccounts';
+import { ProfileDialog } from '@/components/ProfileDialog';
 import { cn } from '@/lib/utils';
 
 interface AccountSwitcherProps {
@@ -21,6 +23,7 @@ interface AccountSwitcherProps {
 
 export function AccountSwitcher({ onAddAccountClick, compact }: AccountSwitcherProps) {
   const { currentUser, otherUsers, isLoading, setLogin, removeLogin } = useLoggedInAccounts();
+  const [editing, setEditing] = useState(false);
 
   if (!currentUser) return null;
 
@@ -33,6 +36,7 @@ export function AccountSwitcher({ onAddAccountClick, compact }: AccountSwitcherP
   const isCurrentUserPending = isLoading && !currentUser.metadata.name;
 
   return (
+    <>
     <DropdownMenu modal={false}>
       <DropdownMenuTrigger asChild>
         <button
@@ -84,6 +88,10 @@ export function AccountSwitcher({ onAddAccountClick, compact }: AccountSwitcherP
             </div>
           </Link>
         </DropdownMenuItem>
+        <DropdownMenuItem onClick={() => setEditing(true)} className='flex items-center gap-2 cursor-pointer p-2 rounded-md'>
+          <PenLine className='w-4 h-4' />
+          <span>Edit your profile</span>
+        </DropdownMenuItem>
         {otherUsers.map((user) => {
           const isPending = isLoading && !user.metadata.name;
           return (
@@ -132,5 +140,7 @@ export function AccountSwitcher({ onAddAccountClick, compact }: AccountSwitcherP
         </DropdownMenuItem>
       </DropdownMenuContent>
     </DropdownMenu>
+    {editing && <ProfileDialog onClose={() => setEditing(false)} />}
+    </>
   );
 }

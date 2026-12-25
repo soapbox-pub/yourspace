@@ -394,6 +394,7 @@ export const BASICS: WidgetDef[] = [
       { k: 'bw', label: 'Border', kind: 'range', min: 0, max: 24, step: 1, style: true },
       { k: 'bc', label: 'Border color', kind: 'color', style: true },
       { k: 'crisp', label: 'Keep pixels sharp', kind: 'toggle', style: true },
+      { k: 'bleed', label: 'Stretch across the window', kind: 'toggle' },
       { k: 'link', label: 'Link', kind: 'link' },
     ],
     render: (el) => <Image el={el} />,

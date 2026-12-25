@@ -87,12 +87,21 @@ function readingOrder(els: El[], horizontal = true, stuck = false): El[][] {
   const end = (el: El) => (horizontal ? bottom(el.d) : right(el.d));
   const sorted = [...els].sort((a, b) => start(a) - start(b));
   const groups: El[][] = [[sorted[0]]];
+  const gaps: number[] = [];
   let edge = end(sorted[0]);
   for (const el of sorted.slice(1)) {
     // Boxes that overlap by a few pixels are still side by side to the eye.
-    if (start(el) >= edge - 14) groups.push([el]);
-    else groups[groups.length - 1].push(el);
+    if (start(el) >= edge - 14) {
+      groups.push([el]);
+      gaps.push(start(el) - edge);
+    } else groups[groups.length - 1].push(el);
     edge = Math.max(edge, end(el));
+  }
+  if (horizontal) joinHeadings(groups);
+  else {
+    // A thin gap beside a wide one is inside a column, like a number next to its text.
+    const widest = Math.max(...gaps);
+    for (let i = gaps.length - 1; i >= 0; i--) if (gaps[i] < widest * 0.4) groups.splice(i, 2, [...groups[i], ...groups[i + 1]]);
   }
 
   if (groups.length === 1) {
@@ -117,6 +126,32 @@ function readingOrder(els: El[], horizontal = true, stuck = false): El[][] {
   return groups.flatMap((group) => readingOrder(group, !horizontal));
 }
 
+/** The columns a set of elements falls into, left to right. */
+function columnsOf(els: El[]): El[][] {
+  const out: El[][] = [];
+  let edge = -Infinity;
+  for (const el of [...els].sort((a, b) => a.d.x - b.d.x)) {
+    if (el.d.x >= edge - 14) out.push([el]);
+    else out[out.length - 1].push(el);
+    edge = Math.max(edge, right(el.d));
+  }
+  return out;
+}
+
+/** Headings side by side belong to the columns under them, so the two rows are read as one. */
+function joinHeadings(groups: El[][]) {
+  for (let i = groups.length - 2; i >= 0; i--) {
+    const row = groups[i];
+    if (row.length < 2 || !row.every((el) => el.type === 'text' && el.d.h < 110)) continue;
+    const columns = columnsOf([...row, ...groups[i + 1]]);
+    if (columns.length < 2 || !columns.every((column) => column.some((el) => row.includes(el)) && column.some((el) => !row.includes(el)))) continue;
+    groups.splice(i, 2, [...row, ...groups[i + 1]]);
+  }
+}
+
+/** A rule drawn down the page, like the margin of notebook paper. */
+const isRule = (el: El) => el.type === 'shape' && el.d.w < 30 && el.d.h > 160 && el.d.h > el.d.w * 6;
+
 function mobileSize(el: El, measure: Measure, room: number): { w: number; h: number; s?: number } {
   const { w, h } = el.d;
   const scale = el.d.s ?? 1;
@@ -132,6 +167,8 @@ function mobileSize(el: El, measure: Measure, room: number): { w: number; h: num
     const width = Math.min(room, w);
     return { w: width, h: (h * width) / w };
   }
+  // Page names that fit on one line of a computer usually need two on a phone.
+  if (el.type === 'nav' && el.p.face !== 'bar' && w > room) return { w: room, h: Math.max(h, 40) * 1.9 };
   if (el.type === 'button') return { w: Math.min(room, w), h: Math.max(h, 44) };
   if (el.type === 'counter') return { w: Math.min(room, w), h };
   if (el.type === 'divider' || el.type === 'marquee') return { w: room, h };
@@ -144,7 +181,8 @@ function mobileSize(el: El, measure: Measure, room: number): { w: number; h: num
 
 /** The phone layout for a page designed on a computer. */
 export function toMobile(els: El[], measure: Measure): El[] {
-  const visible = els.filter((el) => !el.d.hide);
+  const rules = els.filter((el) => !el.d.hide && isRule(el));
+  const visible = els.filter((el) => !el.d.hide && !rules.includes(el));
   const plain = visible.filter(isDecor);
   const decor = visible.filter((el) => isDecor(el) || isLabel(el, plain));
   const index = new Map(els.map((el, i) => [el.id, i]));
@@ -153,7 +191,8 @@ export function toMobile(els: El[], measure: Measure): El[] {
   // Shapes with things on top of them are backdrops.
   const backdrops = new Map<string, El[]>();
   for (const el of visible) {
-    if (el.type !== 'shape' || isDecor(el)) continue;
+    // A picture across the window with things on it is one too.
+    if (!(el.type === 'shape' || (el.type === 'image' && el.p.bleed === true)) || isDecor(el)) continue;
     const on = visible.filter(
       (other) => index.get(other.id)! > index.get(el.id)! && !decor.includes(other) && inside(other.d, el.d),
     );
@@ -244,6 +283,12 @@ export function toMobile(els: El[], measure: Measure): El[] {
     const low = Math.max(...frames.map(bottom)) + 12;
     const bleed = el.p.bleed === true;
     result.set(id, { x: bleed ? 0 : 6, y: top, w: bleed ? WIDTH.m : WIDTH.m - 12, h: low - top, r: el.d.r });
+  }
+
+  for (const rule of rules) {
+    const behind = [...backdrops.keys()].map((id) => els[index.get(id)!]).find((el) => cx(rule.d) > el.d.x && cx(rule.d) < right(el.d) && covered(rule.d, el.d) > 0.5);
+    const box = behind && result.get(behind.id);
+    if (box) result.set(rule.id, { x: box.x + ((rule.d.x - behind.d.x) / behind.d.w) * box.w, y: box.y, w: rule.d.w, h: box.h });
   }
 
   for (const pile of stuck) {
