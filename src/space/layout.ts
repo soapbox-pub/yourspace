@@ -179,6 +179,31 @@ function mobileSize(el: El, measure: Measure, room: number): { w: number; h: num
   return { w: room, h: h * Math.min(1.3, Math.max(1, w / room / 1.4)) };
 }
 
+interface Card {
+  back: El;
+  on: El[];
+}
+
+/** Id prefix of the stand-in for a card while things are being ordered. */
+const CARD = 'card:';
+
+/** Reading order that finishes everything on one card before going on to what's beside it. */
+function inCards(els: El[], cards: Card[]): El[][] {
+  // Biggest first, so a card on top of another is taken care of inside it.
+  const open = cards.filter(({ on }) => on.some((el) => els.includes(el))).sort((a, b) => b.back.d.w * b.back.d.h - a.back.d.w * a.back.d.h);
+  const taken = new Set<string>();
+  const inner = new Map<string, El[]>();
+  for (const { back, on } of open) {
+    const mine = els.filter((el) => !taken.has(el.id) && (on.includes(el) || (isPile(el) && inside(el.d, back.d))));
+    if (mine.length < 2 || mine.length === els.length) continue;
+    mine.forEach((el) => taken.add(el.id));
+    inner.set(CARD + back.id, mine);
+  }
+  const blocks = open.filter(({ back }) => inner.has(CARD + back.id)).map(({ back }): El => ({ ...back, id: CARD + back.id, type: 'card' }));
+  return readingOrder([...els.filter((el) => !taken.has(el.id)), ...blocks])
+    .flatMap((leaf) => (leaf.some((el) => inner.has(el.id)) ? leaf.flatMap((el) => (inner.has(el.id) ? inCards(inner.get(el.id)!, cards) : [[el]])) : [leaf]));
+}
+
 /** The phone layout for a page designed on a computer. */
 export function toMobile(els: El[], measure: Measure): El[] {
   const rules = els.filter((el) => !el.d.hide && isRule(el));
@@ -216,7 +241,10 @@ export function toMobile(els: El[], measure: Measure): El[] {
   let before: El | null = null;
   let wasPadded = false;
   const leaves: El[][] = [];
-  for (const leaf of readingOrder(content)) {
+  for (const leaf of inCards(content, [...backdrops].flatMap(([id, on]) => {
+    const back = els[index.get(id)!];
+    return back.p.bleed === true ? [] : [{ back, on }];
+  }))) {
     const last = leaves.at(-1);
     if (last?.every(isPile) && leaf.every(isPile) && last.length + leaf.length <= 5) last.push(...leaf);
     else leaves.push([...leaf]);
