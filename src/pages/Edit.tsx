@@ -7,10 +7,11 @@ import { useCurrentUser } from '@/hooks/useCurrentUser';
 import { useMediaQuery } from '@/hooks/useMediaQuery';
 import type { SpaceDoc } from '@/space/doc';
 import { EditorShell } from '@/space/editor/EditorShell';
-import { LayoutGallery } from '@/space/editor/panels';
+import { LayoutGallery } from '@/space/editor/layouts';
 import { Editor, readDraft } from '@/space/editor/store';
 import { usePublishedSpace } from '@/space/site';
 import { blankDoc, templateDoc, TEMPLATES } from '@/space/templates';
+import { borrowLayout } from '@/space/community';
 
 /**
  * Opens the right page to edit: the layout named in the link, else the draft in
@@ -32,6 +33,7 @@ export default function Edit() {
       if (draft) next.replace({ ...templateDoc(template), title: draft.doc.title, description: draft.doc.description, updated: draft.doc.updated });
       return next;
     }
+    if (params.has('from')) return null;
     return draft?.dirty ? new Editor(draft.doc, device, true) : null;
   });
 
@@ -40,10 +42,29 @@ export default function Edit() {
   }, [params, setParams]);
   useEffect(() => () => editor?.dispose(), [editor]);
 
+  // "Use this layout" on somebody's page.
+  const from = params.get('from') ?? undefined;
+  const lender = usePublishedSpace(from && /^[0-9a-f]{64}$/.test(from) ? from : undefined);
+  const lent = lender.data;
+  useEffect(() => {
+    if (!lent || lent.doc.copy === false) return;
+    let live = true;
+    void borrowLayout(lent).then((doc) => {
+      if (!live) return;
+      const draft = readDraft();
+      const next = new Editor(draft?.doc ?? doc, matchMedia('(max-width: 819px)').matches ? 'm' : 'd', true);
+      if (draft) next.replace({ ...doc, title: draft.doc.title, description: draft.doc.description, updated: draft.doc.updated });
+      setEditor(next);
+      setParams({}, { replace: true });
+    });
+    return () => { live = false; };
+  }, [lent, setParams]);
+
   const start = (doc: SpaceDoc, dirty: boolean) => setEditor(new Editor(doc, compact ? 'm' : 'd', dirty));
 
   if (editor) return <EditorShell editor={editor} compact={compact} />;
 
+  if (from && (lender.isPending || (lent && lent.doc.copy !== false))) return <Haunting label="Copying the layout…" />;
   if (user && published.isPending) return <Haunting label="Looking for your page…" />;
   if (published.data) return <Resume doc={published.data.doc} start={start} />;
 
@@ -61,7 +82,7 @@ export default function Edit() {
         <p className="mt-2 max-w-xl text-lg text-ys-dusk">Move, restyle, or delete any part of a layout once you’re in the editor.</p>
         {published.error && <p className="mt-2 font-semibold text-red-700">{published.error.message}</p>}
       </div>
-      <LayoutGallery phone={compact} pick={(template) => start(template ? templateDoc(template) : blankDoc(compact), true)} />
+      <LayoutGallery phone={compact} pick={(doc) => start(doc ?? blankDoc(compact), true)} />
     </div>
   );
 }

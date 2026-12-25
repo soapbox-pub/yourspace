@@ -1,7 +1,9 @@
 import type { NostrEvent } from '@nostrify/nostrify';
 
+import { sanitizeUrl } from '@/lib/urlTemplate';
+
 import { contrast, inkOn, shade } from './color';
-import { cleanFont, isHex, type Background, type Theme, type ThemeColors } from './doc';
+import { cleanFont, isHex, num, parseTheme, str, WEATHERS, type Background, type Theme, type ThemeColors } from './doc';
 
 /**
  * Themes: colours, two fonts, a style of box and a background.
@@ -92,4 +94,49 @@ export function themeFromDitto(event: NostrEvent): ThemePreset | null {
       fit: fields.get('mode') === 'tile' ? 'tile' : 'cover', fixed: true,
     },
   };
+}
+
+const EXTRA = 'yourspace';
+
+/** Tags for a kind 36767 theme that Ditto can use, plus everything Ditto has no tag for. */
+export function themeTags(name: string, preset: ThemePreset): string[][] {
+  const { theme, bg } = preset;
+  const file = (font: string) => 'https://cdn.jsdelivr.net/fontsource/fonts/' + font.toLowerCase().replace(/[^a-z0-9]+/g, '-') + '@latest/latin-400-normal.woff2';
+  const image = sanitizeUrl(bg.image);
+  const type = /\.(png|webp|gif|avif|jpe?g)$/i.exec(image ?? '')?.[1].toLowerCase().replace('jpg', 'jpeg');
+  return [
+    ['c', theme.c.bg.slice(0, 7).toLowerCase(), 'background'], ['c', theme.c.text.slice(0, 7).toLowerCase(), 'text'], ['c', theme.c.accent.slice(0, 7).toLowerCase(), 'primary'],
+    ['f', theme.body, file(theme.body), 'body'], ['f', theme.title, file(theme.title), 'title'],
+    ...(image && type ? [['bg', 'url ' + image, 'mode ' + bg.fit, 'm image/' + type]] : []),
+    ['title', name], ['alt', 'Theme: ' + name],
+    [EXTRA, JSON.stringify({ theme: { ...theme, name }, bg: { ...bg, image: image ?? '' }, weather: preset.weather ?? 'none', cursor: preset.cursor ?? '', trail: preset.trail === true })],
+  ];
+}
+
+/** Reads a kind 36767 theme, ours or Ditto's. */
+export function readSharedTheme(event: NostrEvent): ThemePreset | null {
+  const plain = themeFromDitto(event);
+  if (!plain) return null;
+  const id = 'shared-' + event.id.slice(0, 12);
+  const extra = event.tags.find(([name]) => name === EXTRA)?.[1];
+  if (extra) {
+    try {
+      const raw = JSON.parse(extra) as { theme?: unknown; bg?: Record<string, unknown>; weather?: unknown; cursor?: unknown; trail?: unknown };
+      const theme = { ...parseTheme(raw.theme, plain.theme), id };
+      const bg = raw.bg ?? {};
+      return {
+        theme,
+        bg: {
+          color: isHex(bg.color) ? bg.color : theme.c.bg, color2: isHex(bg.color2) ? bg.color2 : theme.c.accent, ...(isHex(bg.fade) ? { fade: bg.fade } : {}),
+          pattern: str(bg.pattern, 'none', 30), scale: num(bg.scale, 1, 0.3, 4), image: sanitizeUrl(str(bg.image)) ?? '',
+          fit: bg.fit === 'tile' ? 'tile' : 'cover', fixed: bg.fixed !== false,
+        },
+        weather: (WEATHERS as readonly string[]).includes(str(raw.weather)) ? str(raw.weather) : 'none',
+        cursor: str(raw.cursor, '', 30), trail: raw.trail === true,
+      };
+    } catch {
+      // Not readable, so fall back to the parts every client shares.
+    }
+  }
+  return { ...plain, theme: { ...plain.theme, id } };
 }

@@ -17,6 +17,10 @@ export interface SpaceContextValue {
   assetUrls: (path: string, sha256: string) => string[];
   /** Opens another page of this site. */
   go: (slug: string) => void;
+  /** Shows another page of this site in a window over this one. */
+  popup?: (slug: string) => void;
+  /** How many pages this one is shown inside, so a page can't contain itself forever. */
+  depth?: number;
 }
 
 export const SpaceContext = createContext<SpaceContextValue | null>(null);

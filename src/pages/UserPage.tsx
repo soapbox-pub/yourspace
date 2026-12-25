@@ -50,7 +50,7 @@ export function UserPage() {
   const mine = user?.pubkey === pubkey;
   return (
     <>
-      <TopBar person={person} mine={mine} />
+      <TopBar person={person} mine={mine} layout={!mine && site.data && site.data.doc.copy !== false ? pubkey : undefined} />
       {site.error && <p className="relative z-10 bg-ys-yellow px-4 py-3 text-center font-semibold text-ys-navy">{site.error.message}</p>}
       {site.data === null && (
         <p className="relative z-10 flex flex-wrap items-center justify-center gap-x-4 gap-y-1 bg-ys-lime px-4 py-3 text-center font-semibold text-ys-navy">

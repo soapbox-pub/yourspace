@@ -2,7 +2,7 @@ import { useSyncExternalStore } from 'react';
 
 import { parseDoc, slugify, uid, WIDTH, type Device, type El, type Frame, type Page, type Props, type SpaceDoc } from '../doc';
 import { onFontLoad } from '../fonts';
-import { bounds, derive, isDecor, makeRoom, mirror, slot, tidy, tidyUp, type Guide } from '../layout';
+import { bounds, derive, isDecor, makeRoom, mirror, openSpot, slot, tidy, tidyUp, type Guide } from '../layout';
 import { measureText } from '../textStyle';
 import { settle } from '../templates';
 import { DEFAULT_THEME, type ThemePreset } from '../themes';
@@ -31,6 +31,8 @@ export interface EditorState {
   canRedo: boolean;
   /** Changed since it was last published or loaded. */
   dirty: boolean;
+  /** Drawing on the page. */
+  drawing: boolean;
 }
 
 interface Snapshot {
@@ -76,7 +78,7 @@ export class Editor {
   constructor(doc: SpaceDoc, device: Device, dirty: boolean) {
     this.state = {
       doc, pageId: doc.pages[0].id, device, sel: [], typing: null, multi: false, live: null, guides: [],
-      canUndo: false, canRedo: false, dirty,
+      canUndo: false, canRedo: false, dirty, drawing: false,
     };
     this.state.doc = settle(doc, this.measure);
     // Text measured before its font arrived is the wrong height.
@@ -166,7 +168,16 @@ export class Editor {
   };
 
   markPublished(doc: SpaceDoc) {
-    this.set({ doc: { ...this.state.doc, owner: doc.owner, updated: doc.updated, title: doc.title, description: doc.description }, dirty: false });
+    // Polls got their ids on the way out. History gets them too, or undoing past
+    // this point would start those polls again with no votes.
+    const polls = new Map(doc.pages.flatMap((page) => page.els).filter((el) => el.type === 'poll').map((el) => [el.id, { ev: el.p.ev, evk: el.p.evk }]));
+    const stamp = (snap: Snapshot): Snapshot => (polls.size ? {
+      ...snap,
+      doc: { ...snap.doc, pages: snap.doc.pages.map((page) => ({ ...page, els: page.els.map((el) => (polls.has(el.id) ? { ...el, p: { ...el.p, ...polls.get(el.id)! } } : el)) })) },
+    } : snap);
+    this.past = this.past.map(stamp);
+    this.future = this.future.map(stamp);
+    this.set({ doc, dirty: false });
     this.flush();
   }
 
@@ -174,6 +185,25 @@ export class Editor {
   replace(doc: SpaceDoc, dirty = true) {
     const ready = settle(doc, (el, width, scale) => measureText(el, doc.theme, width, scale));
     this.change(ready, '', { pageId: ready.pages[0].id, sel: [], typing: null, dirty });
+  }
+
+  /** Puts another document's home page in place of the page being edited, with or without its theme. */
+  applyLayout(from: SpaceDoc, withTheme: boolean) {
+    const { doc } = this.state;
+    const here = this.page;
+    const look = withTheme ? { theme: from.theme, bg: from.bg, weather: from.weather, cursor: from.cursor, trail: from.trail } : {};
+    const [first, ...rest] = from.pages;
+    // A layout can bring pop-ups and tabs along. They only fit an otherwise empty site.
+    const extra = doc.pages.length === 1 ? rest : [];
+    const pages = [...doc.pages.map((page) => (page.id === here.id ? { ...page, els: first.els, auto: first.auto } : page)), ...extra];
+    const next = settle({ ...doc, ...look, pages, ...(from.credit ? { credit: from.credit } : {}) }, (el, width, scale) => measureText(el, { ...doc.theme, ...look.theme }, width, scale));
+    this.change(next, '', { sel: [], typing: null });
+  }
+
+  clearPage() {
+    const { doc, device } = this.state;
+    const here = this.page;
+    this.change({ ...doc, pages: doc.pages.map((page) => (page.id === here.id ? { ...page, els: [], auto: device === 'd' ? 'm' : 'd' } : page)) }, '', { sel: [], typing: null });
   }
 
   /* ---- elements ---- */
@@ -230,7 +260,7 @@ export class Editor {
   }
 
   /** Adds an element, in the middle of the screen or where it was dropped. */
-  add(type: string, p: Props = {}, options: { at?: { x: number; y: number }; size?: [number, number] } = {}): string | undefined {
+  add(type: string, p: Props = {}, options: { at?: { x: number; y: number }; size?: [number, number]; exact?: Frame } = {}): string | undefined {
     const def = widget(type);
     if (!def) return undefined;
     const { device } = this.state;
@@ -247,9 +277,11 @@ export class Editor {
     };
     // On a phone there's no spare room beside anything, so a tapped-in widget
     // opens a gap for itself instead of covering what's there.
-    const wedge = device === 'm' && !options.at && !isDecor({ id: '', type, p, d: frame, m: frame });
+    if (options.exact) Object.assign(frame, options.exact);
+    const wedge = device === 'm' && !options.at && !options.exact && !isDecor({ id: '', type, p, d: frame, m: frame });
     if (wedge) frame.y = slot(page, at.y);
-    else if (!options.at) {
+    else if (!options.at && !options.exact && device === 'd' && !isDecor({ id: '', type, p, d: frame, m: frame })) Object.assign(frame, openSpot(page, frame));
+    else if (!options.at && !options.exact) {
       // Things tapped in rather than dropped shouldn't land exactly on one another.
       while (page.els.some((el) => !el[device].hide && Math.abs(el[device].x - frame.x) < 8 && Math.abs(el[device].y - frame.y) < 8)) {
         frame.x += 14;
@@ -277,8 +309,14 @@ export class Editor {
   }
 
   private copies(els: El[], shift: number): El[] {
+    const groups = new Map<string, string>();
+    const regroup = (g?: string) => {
+      if (!g) return undefined;
+      if (!groups.has(g)) groups.set(g, uid());
+      return groups.get(g);
+    };
     return els.map((el) => ({
-      ...structuredClone(el), id: uid(), lock: undefined,
+      ...structuredClone(el), id: uid(), lock: undefined, g: regroup(el.g),
       d: { ...el.d, x: el.d.x + shift, y: el.d.y + shift }, m: { ...el.m, x: el.m.x + shift, y: el.m.y + shift },
     }));
   }
@@ -298,6 +336,25 @@ export class Editor {
     this.clipboard = made;
     this.edit((els) => [...els, ...made], '', false, { sel: made.map((el) => el.id) });
   };
+
+  group = () => {
+    const ids = this.state.sel;
+    if (ids.length < 2) return;
+    const g = uid();
+    this.edit((els) => els.map((el) => (ids.includes(el.id) ? { ...el, g } : el)));
+    this.set({ multi: false });
+  };
+
+  ungroup = () => {
+    const ids = this.state.sel;
+    this.edit((els) => els.map((el) => (ids.includes(el.id) && el.g ? { ...el, g: undefined } : el)));
+  };
+
+  /** Everything grouped with any of these. */
+  private mates(ids: string[]): string[] {
+    const groups = new Set(this.page.els.filter((el) => ids.includes(el.id) && el.g).map((el) => el.g));
+    return groups.size ? [...new Set([...ids, ...this.page.els.filter((el) => el.g && groups.has(el.g)).map((el) => el.id)])] : ids;
+  }
 
   /** Restacks the selection. Later in the list is nearer the front. */
   order(where: 'front' | 'back' | 'up' | 'down') {
@@ -347,13 +404,15 @@ export class Editor {
 
   /* ---- selection ---- */
 
-  select(ids: string[], typing: string | null = null) {
-    this.set({ sel: ids, typing });
+  /** Selects elements and whatever they're grouped with. `alone` reaches into a group for just one. */
+  select(ids: string[], typing: string | null = null, alone = false) {
+    this.set({ sel: alone || typing ? ids : this.mates(ids), typing });
   }
 
   toggle(id: string) {
     const { sel } = this.state;
-    this.select(sel.includes(id) ? sel.filter((item) => item !== id) : [...sel, id]);
+    const mates = this.mates([id]);
+    this.select(sel.includes(id) ? sel.filter((item) => !mates.includes(item)) : [...sel, id]);
   }
 
   setDevice(device: Device) {
@@ -384,13 +443,13 @@ export class Editor {
     this.doc({ theme: preset.theme, bg: preset.bg, weather: preset.weather ?? 'none', cursor: preset.cursor ?? '', trail: preset.trail ?? false });
   }
 
-  addPage(title: string, copy = false) {
+  addPage(title: string, { copy = false, hidden = false } = {}) {
     const { doc, device } = this.state;
     const name = title.trim() || 'New page';
     let slug = slugify(name) || 'page';
     while (doc.pages.some((page) => page.slug === slug)) slug += '-2';
     const page: Page = {
-      id: uid(), slug, title: name.slice(0, 80), auto: copy ? this.page.auto : device === 'd' ? 'm' : 'd',
+      id: uid(), slug, title: name.slice(0, 80), ...(hidden ? { hidden } : {}), auto: copy ? this.page.auto : device === 'd' ? 'm' : 'd',
       els: copy ? structuredClone(this.page.els).map((el) => ({ ...el, id: uid() })) : [],
     };
     this.change({ ...doc, pages: [...doc.pages, page] }, '', { pageId: page.id, sel: [], typing: null });
@@ -407,6 +466,12 @@ export class Editor {
         return { ...page, title: title.slice(0, 80), slug };
       }),
     }, 'page-' + id);
+  }
+
+  /** Puts a page in the page menu, or leaves it out. */
+  hidePage(id: string, hidden: boolean) {
+    const { doc } = this.state;
+    this.change({ ...doc, pages: doc.pages.map((page) => (page.id === id ? { ...page, hidden: hidden || undefined } : page)) });
   }
 
   removePage(id: string) {

@@ -16,6 +16,7 @@ import { usePerson } from '../nostr';
 import { useSignIn } from '../parts';
 import { publishSpace, siteUrl, usePublishedSpace } from '../site';
 import { widget } from '../widgets';
+import { Toggle } from './fields';
 import { useEditor, type Editor } from './store';
 
 export function PublishDialog({ editor, onClose }: { editor: Editor; onClose: () => void }) {
@@ -29,6 +30,7 @@ export function PublishDialog({ editor, onClose }: { editor: Editor; onClose: ()
   const current = usePublishedSpace(user?.pubkey);
   const [title, setTitle] = useState<string | null>(null);
   const [about, setAbout] = useState(doc.description);
+  const [copy, setCopy] = useState(doc.copy !== false);
   const [progress, setProgress] = useState<PublishProgress | null>(null);
   const [copied, setCopied] = useState(false);
   const name = title ?? (doc.title || (user ? person.name + '’s space' : ''));
@@ -38,7 +40,7 @@ export function PublishDialog({ editor, onClose }: { editor: Editor; onClose: ()
       if (!user) throw new Error('Sign in first.');
       const servers = getEffectiveBlossomServers(config.blossomServerMetadata, config.useAppBlossomServers);
       const result = await publishSpace(
-        { ...editor.state.doc, title: name.trim() || 'My space', description: about.trim() },
+        { ...editor.state.doc, title: name.trim() || 'My space', description: about.trim(), copy: copy ? undefined : false },
         {
           nostr, signer: user.signer, pubkey: user.pubkey, name: person.name, servers, onProgress: setProgress,
           relays: config.relayMetadata.relays.filter((relay) => relay.write).map((relay) => relay.url),
@@ -55,8 +57,9 @@ export function PublishDialog({ editor, onClose }: { editor: Editor; onClose: ()
     onSettled: () => setProgress(null),
   });
 
+  const newPolls = doc.pages.some((page) => page.els.some((el) => el.type === 'poll' && !el.p.ev));
   const empty = [...new Set(doc.pages.flatMap((page) => page.els)
-    .filter((el) => ['music', 'video', 'image'].includes(el.type) && !el.p.src)
+    .filter((el) => (['music', 'video', 'image', 'embed'].includes(el.type) && !el.p.src) || (el.type === 'slides' && !(Array.isArray(el.p.pics) && el.p.pics.length)) || (el.type === 'countdown' && !el.p.date))
     .map((el) => widget(el.type)?.label.toLowerCase()))];
 
   const path = user ? '/' + nip19.npubEncode(user.pubkey) : '';
@@ -90,6 +93,8 @@ export function PublishDialog({ editor, onClose }: { editor: Editor; onClose: ()
             <DialogDescription>Anyone will be able to see this page and sign your wall.</DialogDescription>
             <label>Site name<input className="ed-input" value={name} maxLength={120} onChange={(event) => setTitle(event.target.value)} /></label>
             <label>Description<textarea className="ed-input" rows={2} value={about} maxLength={300} placeholder="Shown when somebody shares your link" onChange={(event) => setAbout(event.target.value)} /></label>
+            <Toggle label="Let others start from my layout" on={copy} set={setCopy} />
+            {newPolls && <p>Your poll goes out as a Nostr post, so people can vote from other apps, too.</p>}
             {newer && <p className="ed-error">You published a newer version from another device. Publishing this one replaces it.</p>}
             {empty.length > 0 && <p>Still empty: {empty.join(', ')}. Fill {empty.length === 1 ? 'that' : 'those'} in or delete {empty.length === 1 ? 'it' : 'them'} if you don’t want visitors to see a blank box.</p>}
             {publish.error && <p className="ed-error" role="alert">{publish.error.message}</p>}

@@ -11,9 +11,11 @@ import { hexToBase36 } from '@/lib/nsite/subdomain';
 import { ask, type Pool } from './ask';
 import { assetsIn, getAsset } from './assets';
 import { DOC_PATH, HOME, SITE_ID } from './context';
-import { parseDoc, str, type SpaceDoc } from './doc';
+import { parseDoc, str, type Page, type SpaceDoc } from './doc';
+import { pollTags } from './live';
 import { fetchOutbox } from './nostr';
 import { DEFAULT_THEME } from './themes';
+import { pollOptions } from './widgets/doing';
 
 /**
  * A page on the network.
@@ -85,7 +87,7 @@ function shellHtml(doc: SpaceDoc, slug: string, name: string): string {
     .join('\n');
   const csp = [
     "default-src 'none'", "script-src 'self'", "style-src 'unsafe-inline'", "img-src 'self' https: data: blob:", "media-src 'self' https: blob:",
-    "font-src 'self' https: data:", "connect-src 'self' https: wss:", 'frame-src https://www.youtube-nocookie.com', "base-uri 'none'", "form-action 'none'",
+    "font-src 'self' https: data:", "connect-src 'self' https: wss:", 'frame-src https:', "base-uri 'none'", "form-action 'none'",
   ].join('; ');
   return `<!doctype html>
 <html lang="en">
@@ -111,6 +113,32 @@ function shellHtml(doc: SpaceDoc, slug: string, name: string): string {
 `;
 }
 
+/**
+ * Signs a Nostr poll for each poll widget that doesn't have one yet, or whose
+ * question has changed since. Votes point at the poll's id, so a widget keeps
+ * its poll for as long as its words stay the same.
+ */
+async function openPolls(pages: Page[], signer: NostrSigner, signed: NostrEvent[]): Promise<Page[]> {
+  const out: Page[] = [];
+  for (const page of pages) {
+    const els = [];
+    for (const el of page.els) {
+      const options = pollOptions(el.p);
+      const question = str(el.p.q).trim();
+      const key = JSON.stringify([question, options]);
+      if (el.type !== 'poll' || !question || options.length < 2 || (el.p.ev && el.p.evk === key)) {
+        els.push(el);
+        continue;
+      }
+      const event = await signer.signEvent({ kind: 1068, content: question, tags: [...pollTags(options), ['client', 'YourSpace', HOME]], created_at: Math.floor(Date.now() / 1000) });
+      signed.push(event);
+      els.push({ ...el, p: { ...el.p, ev: event.id, evk: key } });
+    }
+    out.push({ ...page, els });
+  }
+  return out;
+}
+
 export interface PublishOptions {
   nostr: Pool;
   signer: NostrSigner;
@@ -133,7 +161,8 @@ export interface PublishResult {
 
 export async function publishSpace(draft: SpaceDoc, options: PublishOptions): Promise<PublishResult> {
   const { nostr, signer, pubkey, name, servers, sources, onProgress } = options;
-  const doc: SpaceDoc = { ...draft, owner: pubkey, updated: Math.floor(Date.now() / 1000) };
+  const polls: NostrEvent[] = [];
+  const doc: SpaceDoc = { ...draft, owner: pubkey, updated: Math.floor(Date.now() / 1000), pages: await openPolls(draft.pages, signer, polls) };
 
   const viewer = await fetch('/viewer/yourspace.js');
   const type = viewer.headers.get('content-type') ?? '';
@@ -146,6 +175,11 @@ export async function publishSpace(draft: SpaceDoc, options: PublishOptions): Pr
     text('/404.html', shellHtml(doc, '', name), 'text/html'),
     { path: '/yourspace.js', blob: new Blob([await viewer.arrayBuffer()], { type: 'text/javascript' }) },
   ];
+
+  if (doc.pages.some((page) => page.els.some((el) => el.type === 'napplet'))) {
+    const prelude = await fetch('/viewer/napplet-prelude.js');
+    if (prelude.ok) files.push({ path: '/napplet-prelude.js', blob: new Blob([await prelude.arrayBuffer()], { type: 'text/javascript' }) });
+  }
 
   const missing: string[] = [];
   for (const [path, ref] of assetsIn(doc)) {
@@ -172,6 +206,7 @@ export async function publishSpace(draft: SpaceDoc, options: PublishOptions): Pr
     ],
   });
   const relays = [...new Set([...options.relays, ...APP_RELAYS.relays.map((relay) => relay.url), 'wss://relay.nsite.lol/'])];
+  await Promise.allSettled(polls.map((poll) => nostr.group(relays).event(poll, { signal: AbortSignal.timeout(8000) })));
   const sent = await Promise.allSettled(relays.map((url) => nostr.relay(url).event(event, { signal: AbortSignal.timeout(8000) })));
   const accepted = sent.filter((result) => result.status === 'fulfilled').length;
   if (!accepted) throw new Error('No relay accepted the page. Check your connection and try again.');

@@ -26,7 +26,7 @@ const inside = (inner: Frame, outer: Frame) =>
   cx(inner) > outer.x && cx(inner) < right(outer) && cy(inner) > outer.y && cy(inner) < bottom(outer);
 
 export const isDecor = (el: El) =>
-  DECOR.has(el.type) || ((el.type === 'image' || el.type === 'shape') && el.d.w < 130 && el.d.h < 130);
+  DECOR.has(el.type) || ((el.type === 'image' || el.type === 'shape' || el.type === 'drawing') && el.d.w < 130 && el.d.h < 130);
 
 /** How far apart two boxes are, 0 when they touch. */
 function distance(a: Frame, b: Frame): number {
@@ -128,7 +128,7 @@ function mobileSize(el: El, measure: Measure, room: number): { w: number; h: num
     return { w: width, h: measure(el, width, s), s };
   }
   if (el.type === 'video') return { w: room, h: (h * room) / w };
-  if (el.type === 'image' || el.type === 'shape') {
+  if (el.type === 'image' || el.type === 'shape' || el.type === 'drawing' || el.type === 'slides') {
     const width = Math.min(room, w);
     return { w: width, h: (h * width) / w };
   }
@@ -137,6 +137,7 @@ function mobileSize(el: El, measure: Measure, room: number): { w: number; h: num
   if (el.type === 'divider' || el.type === 'marquee') return { w: room, h };
   // Pictures in a grid are square, so the grid's height goes with its width.
   if (GRIDS.has(el.type)) return { w: room, h: 74 + (Math.max(h, 90) - 74) * Math.min(1.25, room / w) };
+  if (el.type === 'embed' || el.type === 'code' || el.type === 'napplet') return { w: room, h };
   // Widgets fill the column. One that was much wider needs more height for the same content.
   return { w: room, h: h * Math.min(1.3, Math.max(1, w / room / 1.4)) };
 }
@@ -332,6 +333,21 @@ export function mirror(el: El, page: Page, from: Device): Frame {
 export function slot(page: Page, y: number): number {
   const above = page.els.filter((el) => !el.m.hide && !isDecor(el) && el.p.bleed !== true && cy(el.m) < y && el.m.h < 900);
   return above.length ? Math.max(...above.map((el) => bottom(el.m))) + GAP : MARGIN;
+}
+
+/** The nearest open spot for something new on the computer layout, looking down from where it would have gone. */
+export function openSpot(page: Page, box: Frame): { x: number; y: number } {
+  const taken = page.els.filter((el) => !el.d.hide && !isDecor(el) && el.type !== 'shape').map((el) => el.d);
+  if (!taken.length) return { x: box.x, y: 40 };
+  const places = [box.x, 20, WIDTH.d - 20 - box.w].filter((x) => x >= 0);
+  const low = Math.max(box.y, ...taken.map(bottom)) + GAP * 2;
+  for (let y = Math.max(20, box.y); y < low; y += 20) {
+    for (const x of places) {
+      const spot = { x: x - 8, y: y - 8, w: box.w + 16, h: box.h + 16 };
+      if (!taken.some((f) => covered(spot, f) > 0)) return { x, y };
+    }
+  }
+  return { x: box.x, y: low };
 }
 
 /** Moves everything from `y` down out of the way. */

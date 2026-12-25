@@ -42,6 +42,11 @@ function Text({ el }: { el: El }) {
       </Linked>
     );
   }
+  const fade = color(p.c3, theme);
+  if (fade && !Object.keys(art).length) {
+    const fill = { backgroundImage: 'linear-gradient(' + num(p.ga, 180, 0, 360) + 'deg, ' + base.color + ', ' + fade + ')', backgroundClip: 'text', WebkitBackgroundClip: 'text', WebkitTextFillColor: 'transparent' };
+    return <Linked to={p.link} className="y-text" style={base}><span className="y-art" style={fill}>{words}</span></Linked>;
+  }
   if (Object.keys(art).length) {
     return <Linked to={p.link} className="y-text" style={base}><span className="y-art" style={art}>{words}</span></Linked>;
   }
@@ -67,7 +72,7 @@ function Image({ el }: { el: El }) {
   return (
     <Linked to={p.link}>
       <div className={'y-fill' + (FRAMES.has(cut) ? ' y-frame-' + cut : '')} style={{ position: 'relative', ...CUTS[cut], ...border, overflow: FRAMES.has(cut) ? undefined : 'hidden' }}>
-        <Pic src={p.src} alt={str(p.alt)} style={{ display: 'block', width: '100%', height: '100%', objectFit: p.fit === 'contain' ? 'contain' : 'cover', imageRendering: p.crisp === true ? 'pixelated' : undefined }} />
+        <Pic src={p.src} alt={str(p.alt)} style={{ display: 'block', width: '100%', height: '100%', objectFit: p.fit === 'contain' ? 'contain' : 'cover', objectPosition: num(p.px, 50, 0, 100) + '% ' + num(p.py, 50, 0, 100) + '%', transform: num(p.zoom, 100, 100, 400) > 100 ? 'scale(' + num(p.zoom, 100, 100, 400) / 100 + ')' : undefined, transformOrigin: num(p.px, 50, 0, 100) + '% ' + num(p.py, 50, 0, 100) + '%', imageRendering: p.crisp === true ? 'pixelated' : undefined }} />
       </div>
     </Linked>
   );
@@ -91,13 +96,14 @@ function Shape({ el }: { el: El }) {
   const main = color(p.c, theme, theme.c.panel);
   const second = color(p.c2, theme, theme.c.accent);
   const pattern = patternImage(str(p.pattern), second);
+  const fade = color(p.c3, theme);
   const width = num(p.bw, 0, 0, 40);
   return (
     <div
       className="y-fill"
       style={{
         backgroundColor: main,
-        backgroundImage: pattern?.image,
+        backgroundImage: [pattern?.image, fade && 'linear-gradient(' + num(p.ga, 180, 0, 360) + 'deg, ' + main + ', ' + fade + ')'].filter(Boolean).join(', ') || undefined,
         ...(kind === 'box' ? { borderRadius: num(p.rad, 0, 0, 200) } : CUTS[kind]),
         border: width ? width + 'px ' + (p.dash === true ? 'dashed ' : 'solid ') + color(p.bc, theme, theme.c.border) : undefined,
       }}
@@ -287,7 +293,7 @@ function Nav({ el }: { el: El }) {
   const { doc } = useSpace();
   return (
     <nav className={'y-nav y-nav-' + str(el.p.face, 'bar')} aria-label="Pages" style={{ fontSize: num(el.p.z, 14, 8, 40) }}>
-      {doc.pages.map((page) => <NavItem key={page.id} slug={page.slug} title={page.title} />)}
+      {doc.pages.filter((page) => !page.hidden).map((page) => <NavItem key={page.id} slug={page.slug} title={page.title} />)}
     </nav>
   );
 }
@@ -360,6 +366,8 @@ export const BASICS: WidgetDef[] = [
       { k: 't', label: 'Text', kind: 'area' },
       { k: 'art', label: 'Word art', kind: 'art' },
       ...FONT_FIELDS,
+      { k: 'c3', label: 'Fade to', kind: 'color', when: (p) => !p.art },
+      { k: 'ga', label: 'Fade direction', kind: 'range', min: 0, max: 360, step: 15, when: (p) => !!p.c3 && !p.art },
       { k: 'z', label: 'Size', kind: 'range', min: 8, max: 160, step: 1 },
       { k: 'a', label: 'Align', kind: 'select', options: [['left', 'Left'], ['center', 'Center'], ['right', 'Right']] },
       { k: 'b', label: 'Bold', kind: 'toggle' },
@@ -373,13 +381,16 @@ export const BASICS: WidgetDef[] = [
     render: (el) => <Text el={el} />,
   },
   {
-    type: 'image', label: 'Picture', hint: 'A photo or drawing of yours', shelf: 'basics', size: [280, 280], ratio: true, min: [16, 16],
+    type: 'image', label: 'Picture', hint: 'A photo or drawing of yours', shelf: 'media', size: [280, 280], ratio: true, min: [16, 16],
     p: { src: '', alt: '', cut: 'none', fit: 'cover' },
     fields: [
       { k: 'src', label: 'Picture', kind: 'image' },
       { k: 'alt', label: 'Describe the picture', kind: 'text', placeholder: 'For people who can’t see the picture' },
       { k: 'cut', label: 'Shape', kind: 'select', options: [['none', 'Square corners'], ['round', 'Rounded'], ['circle', 'Circle'], ['heart', 'Heart'], ['star', 'Star'], ['polaroid', 'Polaroid'], ['tape', 'Taped'], ['stamp', 'Stamp']] },
       { k: 'fit', label: 'Fit', kind: 'select', options: [['cover', 'Fill the shape'], ['contain', 'Show all of the picture']] },
+      { k: 'zoom', label: 'Zoom in', kind: 'range', min: 100, max: 400, step: 5 },
+      { k: 'px', label: 'Slide across', kind: 'range', min: 0, max: 100, step: 1, when: (p) => p.fit !== 'contain' },
+      { k: 'py', label: 'Slide up and down', kind: 'range', min: 0, max: 100, step: 1, when: (p) => p.fit !== 'contain' },
       { k: 'bw', label: 'Border', kind: 'range', min: 0, max: 24, step: 1, style: true },
       { k: 'bc', label: 'Border color', kind: 'color', style: true },
       { k: 'crisp', label: 'Keep pixels sharp', kind: 'toggle', style: true },
@@ -408,6 +419,8 @@ export const BASICS: WidgetDef[] = [
       { k: 'kind', label: 'Shape', kind: 'select', options: [['box', 'Box'], ['themed', 'Theme box'], ['circle', 'Circle'], ['heart', 'Heart'], ['star', 'Star']] },
       { k: 'title', label: 'Title bar text', kind: 'text', when: (p) => p.kind === 'themed' },
       { k: 'c', label: 'Color', kind: 'color', when: (p) => p.kind !== 'themed' },
+      { k: 'c3', label: 'Fade to', kind: 'color', when: (p) => p.kind !== 'themed' },
+      { k: 'ga', label: 'Fade direction', kind: 'range', min: 0, max: 360, step: 15, when: (p) => p.kind !== 'themed' && !!p.c3 },
       { k: 'pattern', label: 'Pattern', kind: 'select', options: PATTERN_OPTIONS, when: (p) => p.kind !== 'themed' },
       { k: 'c2', label: 'Pattern color', kind: 'color', when: (p) => p.kind !== 'themed' && !!p.pattern && p.pattern !== 'none' },
       { k: 'rad', label: 'Corner rounding', kind: 'range', min: 0, max: 80, step: 1, style: true, when: (p) => p.kind === 'box' },
@@ -458,7 +471,7 @@ export const BASICS: WidgetDef[] = [
     render: (el) => <Image el={el} />,
   },
   {
-    type: 'music', label: 'Music player', hint: 'Your profile song', shelf: 'fun', size: [320, 76], min: [200, 68],
+    type: 'music', label: 'Music player', hint: 'Your profile song', shelf: 'media', size: [320, 76], min: [200, 68],
     p: { src: '', title: '', artist: '', auto: true, loop: true },
     fields: [
       { k: 'src', label: 'Song', kind: 'audio' },
@@ -470,13 +483,13 @@ export const BASICS: WidgetDef[] = [
     render: (el) => <Music el={el} />,
   },
   {
-    type: 'video', label: 'Video', hint: 'YouTube or a video file', shelf: 'fun', size: [420, 236], ratio: true, min: [120, 68],
+    type: 'video', label: 'Video', hint: 'YouTube or a video file', shelf: 'media', size: [420, 236], ratio: true, min: [120, 68],
     p: { src: '' },
     fields: [{ k: 'src', label: 'YouTube link or video address', kind: 'text', placeholder: 'https://youtu.be/…' }],
     render: (el) => <Video el={el} />,
   },
   {
-    type: 'marquee', label: 'Scrolling text', hint: 'The marquee tag lives', shelf: 'fun', size: [600, 40], min: [80, 20],
+    type: 'marquee', label: 'Scrolling text', hint: 'The marquee tag lives', shelf: 'decor', size: [600, 40], min: [80, 20],
     p: { t: '*.:* WELCOME 2 MY PAGE *:. THX 4 STOPPING BY .:*', z: 20, c: '@accent', bg: '', f: '@title', speed: 5 },
     fields: [
       { k: 't', label: 'Text', kind: 'text' }, ...FONT_FIELDS,
@@ -488,7 +501,7 @@ export const BASICS: WidgetDef[] = [
     render: (el) => <Marquee el={el} />,
   },
   {
-    type: 'divider', label: 'Divider', hint: 'Hearts, stars, zebra, rainbow', shelf: 'fun', size: [600, 28], min: [40, 6],
+    type: 'divider', label: 'Divider', hint: 'Hearts, stars, zebra, rainbow', shelf: 'decor', size: [600, 28], min: [40, 6],
     p: { kind: 'hearts', c: '@accent', c2: '@bg' },
     fields: [
       { k: 'kind', label: 'Style', kind: 'select', options: [['hearts', 'Hearts'], ['stars', 'Stars'], ['diamonds', 'Diamonds'], ['paws', 'Paws'], ['rainbow', 'Rainbow'], ['zebra', 'Zebra'], ['line', 'Line'], ['dashed', 'Dashes'], ['dotted', 'Dots'], ['double', 'Double line'], ['groove', 'Groove']] },
@@ -499,7 +512,7 @@ export const BASICS: WidgetDef[] = [
     render: (el) => <Divider el={el} />,
   },
   {
-    type: 'badge88', label: 'Web button', hint: 'Tiny 88×31 badges', shelf: 'fun', size: [132, 46], ratio: true, min: [60, 20],
+    type: 'badge88', label: 'Web button', hint: 'Tiny 88×31 badges', shelf: 'decor', size: [132, 46], ratio: true, min: [60, 20],
     p: { t: 'MADE ON\nYOURSPACE', c: '#4a1d7a', tc: '#8fe800', pattern: 'checker', link: 'https://yourspace.live' },
     fields: [
       { k: 't', label: 'Text', kind: 'area' },
@@ -511,7 +524,7 @@ export const BASICS: WidgetDef[] = [
     render: (el) => <Badge88 el={el} />,
   },
   {
-    type: 'counter', label: 'Counter', hint: 'Friends or wall posts, on an odometer', shelf: 'fun', size: [220, 76], min: [120, 50],
+    type: 'counter', label: 'Counter', hint: 'Friends or wall posts, on an odometer', shelf: 'decor', size: [220, 76], min: [120, 50],
     p: { what: 'friends', t: 'friends and counting' },
     fields: [
       { k: 'what', label: 'Counts', kind: 'select', options: [['friends', 'Friends'], ['wall', 'Wall posts'], ['pages', 'Pages']] },

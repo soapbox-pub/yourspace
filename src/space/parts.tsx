@@ -73,17 +73,23 @@ export function PersonLink({ person, className, children }: { person: Person; cl
 }
 
 /**
- * Where a link on the page goes: `page:slug` for another page of the site, a
+ * Where a link on the page goes: `page:slug` for another page of the site,
+ * `popup:slug` for the same in a window over this one, a
  * Nostr identifier for somebody's YourSpace, or an ordinary address.
  */
 export function useLink(target: unknown): { href?: string; onClick?: (event: React.MouseEvent) => void; target?: string; rel?: string } {
-  const { mode, go, doc, standalone } = useSpace();
+  const { mode, go, popup, doc, standalone } = useSpace();
   const text = str(target).trim();
   if (mode !== 'view' || !text) return {};
   if (text.startsWith('page:')) {
     const slug = text.slice(5);
     if (!doc.pages.some((page) => page.slug === slug)) return {};
     return { href: '#' + slug, onClick: (event) => { event.preventDefault(); go(slug); } };
+  }
+  if (text.startsWith('popup:')) {
+    const slug = text.slice(6);
+    if (!popup || !doc.pages.some((page) => page.slug === slug)) return {};
+    return { href: '#' + slug, onClick: (event) => { event.preventDefault(); popup(slug); } };
   }
   if (/^(nostr:)?n(pub|profile)1[a-z0-9]+$/.test(text)) return { href: (standalone ? HOME : '') + '/' + text.replace(/^nostr:/, '') };
   if (/^(mailto|lightning):[^\s<>"]+$/i.test(text)) return { href: text };

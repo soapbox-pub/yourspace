@@ -51,6 +51,15 @@ To list YourSpace pages, query `{"kinds": [35128], "#d": ["my-yourspace"]}` and 
 | Webring | `35128` | |
 | Muted people | `10000` | Public `p` tags on the owner's mute list are left out of the wall and comments. |
 | Theme import | `16767` | The owner's Ditto profile theme. |
+| Poll | `1068`, `1018` | NIP-88. The poll is signed when the page is published. Its id is kept in the document (`ev`) with the words it was made from (`evk`), so editing the words starts a new poll. |
+| Reactions, Pet | `7` | Reactions with an `a` tag naming the nsite. A cookie for the pet is a reaction of 🍪. |
+| Shop | `30402` | The owner's NIP-99 listings. |
+| Events | `31922`, `31923` | The owner's upcoming NIP-52 events. |
+| Contact form | `1059` | NIP-17 message to the owner from a key made for that one message, sent to the relays in the owner's kind `10050`. |
+| Embedded post | any | A `note`, `nevent`, or `naddr`. |
+| Mini app | `35129`, `15129`, `5129` | NIP-5D napplets. |
+| Shared themes | `36767` | Ditto's theme definitions. |
+| Sticker packs | `30030` | NIP-30 emoji sets. |
 
 ### Wall
 
@@ -59,3 +68,17 @@ A wall post is a NIP-22 comment on the owner's kind `0`: `["A", "0:<pubkey>:"]`,
 ### Page comments
 
 A page comment is a NIP-22 comment on the nsite: `["A", "35128:<pubkey>:my-yourspace"]`, `["K", "35128"]`, `["P", "<pubkey>"]`, and the same three in lowercase. Comments on pages other than the home page add `["page", "<slug>"]`, which clients use to sort them.
+
+## Shared themes
+
+A theme shared from YourSpace is a kind `36767` event that Ditto can use as it is, plus one tag Ditto ignores: `["yourspace", "<JSON>"]`, holding `theme`, `bg`, `weather`, `cursor`, and `trail` as they appear in a document.
+
+## Starting from somebody's page
+
+Any published page can be used as a layout unless its document has `"copy": false`. The new document records whose page it started from in `credit`. Clients should leave out the lender's Top 8 picks, poll ids, and Lightning address.
+
+## Mini apps
+
+A napplet runs in a frame with an opaque origin and NIP-5D's content security policy, inside a frame on an iframe.diy subdomain made for that one placement. Pages offer it the `shell`, `theme`, `storage`, `resource`, `relay`, `outbox`, `link`, and `identity` domains. `identity.getPublicKey` always answers with an empty string, and every publish request is refused, because opening a page isn't agreeing to sign anything. The Add panel lists only napplets whose required domains are all on offer.
+
+A site with a mini app on it also carries `/napplet-prelude.js`, the `@napplet/shim` prelude.

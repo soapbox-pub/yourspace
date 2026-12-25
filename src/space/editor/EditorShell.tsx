@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type PointerEvent as ReactPointerEvent } from 'react';
 import {
-  Check, ChevronLeft, Copy, Eye, ImageIcon, Layers, Monitor, Palette, PenLine, Plus, Redo2, Rows3, SlidersHorizontal, Smartphone, SquareStack, Trash2, Type, Undo2, X,
+  Check, ChevronLeft, CircleHelp, Copy, Eye, ImageIcon, Layers, LayoutTemplate, Monitor, Palette, PenLine, Plus, Redo2, Rows3, SlidersHorizontal, Smartphone, SquareStack, Trash2, Type, Undo2, X,
 } from 'lucide-react';
 import { Link } from 'react-router-dom';
 
@@ -11,23 +11,26 @@ import { useMediaQuery } from '@/hooks/useMediaQuery';
 import { getEffectiveBlossomServers } from '@/lib/appBlossom';
 
 import { SpaceContext, type SpaceContextValue } from '../context';
-import { WIDTH } from '../doc';
+import { WIDTH, type SpaceDoc } from '../doc';
 import { blossomUrls, usePublishedSpace } from '../site';
 import { SpaceView, useFonts } from '../Space';
-import { blankDoc, templateDoc, type Template } from '../templates';
 import { widget } from '../widgets';
-import { AddPanel, BackgroundPanel, Inspector, LayersPanel, LayoutGallery, nameOf, PagesPanel, ThemePanel, type Grab, type NewThing } from './panels';
+import { AddPanel, type Grab, type NewThing } from './add';
+import { LayoutPanel } from './layouts';
+import { BackgroundPanel, Inspector, LayersPanel, nameOf, PagesPanel, ThemePanel } from './panels';
 import { PublishDialog } from './PublishDialog';
 import { Stage } from './Stage';
 import { useEditor, usePage, type Editor } from './store';
 
 
 const PANELS = [
-  { id: 'add', label: 'Add', Icon: Plus }, { id: 'theme', label: 'Themes', Icon: Palette }, { id: 'back', label: 'Background', Icon: ImageIcon },
+  { id: 'add', label: 'Add', Icon: Plus }, { id: 'layouts', label: 'Layouts', Icon: LayoutTemplate }, { id: 'theme', label: 'Themes', Icon: Palette }, { id: 'back', label: 'Background', Icon: ImageIcon },
   { id: 'pages', label: 'Pages', Icon: Rows3 }, { id: 'layers', label: 'Layers', Icon: Layers },
 ] as const;
 type PanelId = (typeof PANELS)[number]['id'];
 type Part = 'content' | 'style' | 'arrange';
+
+const TIPS_SEEN = 'yourspace:tips-seen';
 
 interface Carried extends NewThing {
   x: number;
@@ -37,7 +40,7 @@ interface Carried extends NewThing {
 export function EditorShell({ editor, compact }: { editor: Editor; compact: boolean }) {
   const { user } = useCurrentUser();
   const { config } = useAppContext();
-  const { doc, device, sel, typing, canUndo, canRedo, dirty, multi } = useEditor(editor, (state) => state);
+  const { doc, device, sel, typing, canUndo, canRedo, dirty, multi, drawing } = useEditor(editor, (state) => state);
   const page = usePage(editor);
   // Room for the settings column to stay put. On anything narrower it floats over
   // the canvas; either way selecting something never resizes the page under the pointer.
@@ -47,8 +50,8 @@ export function EditorShell({ editor, compact }: { editor: Editor; compact: bool
   const [carried, setCarried] = useState<Carried | null>(null);
   const [preview, setPreview] = useState(false);
   const [publishing, setPublishing] = useState(false);
-  const [layouts, setLayouts] = useState(false);
-  const [note, setNote] = useState('');
+  const [tips, setTips] = useState(() => !localStorage.getItem(TIPS_SEEN));
+  const [note, setNote] = useState<{ text: string; doc: SpaceDoc } | null>(null);
   const published = usePublishedSpace(user?.pubkey);
   useFonts(doc);
 
@@ -61,10 +64,10 @@ export function EditorShell({ editor, compact }: { editor: Editor; compact: bool
     [user?.pubkey, device, doc, page, assetUrls],
   );
 
-  const say = useCallback((text: string) => setNote(text), []);
+  const say = useCallback((text: string) => setNote({ text, doc: editor.state.doc }), [editor]);
   useEffect(() => {
     if (!note) return;
-    const timer = setTimeout(() => setNote(''), 5000);
+    const timer = setTimeout(() => setNote(null), 7000);
     return () => clearTimeout(timer);
   }, [note]);
 
@@ -90,7 +93,7 @@ export function EditorShell({ editor, compact }: { editor: Editor; compact: bool
   }, [editor]);
 
   useEffect(() => {
-    if (preview || publishing || layouts) return;
+    if (preview || publishing || drawing) return;
     const key = (event: KeyboardEvent) => {
       const target = event.target as HTMLElement;
       if (target.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(target.tagName)) return;
@@ -103,6 +106,7 @@ export function EditorShell({ editor, compact }: { editor: Editor; compact: bool
       else if (command && name === 'x') { editor.copy(); editor.remove(); }
       else if (command && name === 'v') run(editor.paste);
       else if (command && name === 'd') run(editor.duplicate);
+      else if (command && name === 'g') run(event.shiftKey ? editor.ungroup : editor.group);
       else if (command && name === 'a') run(() => editor.select(editor.page.els.filter((el) => !el[editor.state.device].hide && !el.lock).map((el) => el.id)));
       else if (command) return;
       else if (name === 'delete' || name === 'backspace') run(() => editor.remove());
@@ -117,7 +121,7 @@ export function EditorShell({ editor, compact }: { editor: Editor; compact: bool
     };
     window.addEventListener('keydown', key);
     return () => window.removeEventListener('keydown', key);
-  }, [editor, preview, publishing, layouts]);
+  }, [editor, preview, publishing, drawing]);
 
   /* ---- dragging something new onto the page ---- */
 
@@ -188,11 +192,9 @@ export function EditorShell({ editor, compact }: { editor: Editor; compact: bool
     };
   }, [add, editor]);
 
-  const applyLayout = (template: Template | null) => {
-    const keep = { title: doc.title, description: doc.description, owner: doc.owner, updated: doc.updated };
-    editor.replace({ ...(template ? templateDoc(template) : blankDoc(compact)), ...keep });
-    setLayouts(false);
-    say('Layout swapped. Undo brings your old page back.');
+  const closeTips = () => {
+    localStorage.setItem(TIPS_SEEN, '1');
+    setTips(false);
   };
 
   /* ---- drawing ---- */
@@ -203,7 +205,8 @@ export function EditorShell({ editor, compact }: { editor: Editor; compact: bool
   const body = panel && (
     <>
       {panel === 'add' && <AddPanel grab={grab} editor={editor} onAdd={(thing) => add(thing)} />}
-      {panel === 'theme' && <ThemePanel editor={editor} owner={user?.pubkey} onLayouts={() => setLayouts(true)} />}
+      {panel === 'layouts' && <LayoutPanel editor={editor} published={published.data?.doc} say={say} />}
+      {panel === 'theme' && <ThemePanel editor={editor} owner={user?.pubkey} />}
       {panel === 'back' && <BackgroundPanel editor={editor} />}
       {panel === 'pages' && <PagesPanel editor={editor} />}
       {panel === 'layers' && <LayersPanel editor={editor} />}
@@ -234,6 +237,7 @@ export function EditorShell({ editor, compact }: { editor: Editor; compact: bool
           <span className="ed-gap" />
           {devices}
           <span className="ed-gap" />
+          {!compact && <button type="button" className="ed-icon" aria-label="How to use the editor" title="Help" onClick={() => setTips(true)}><CircleHelp size={19} /></button>}
           {!compact && <span className="ed-saved" role="status">{dirty ? 'Draft saved here' : 'Published'}</span>}
           <button type="button" className="ed-btn" onClick={() => { editor.select([]); setPreview(true); }}><Eye size={17} aria-hidden="true" />{!compact && 'Preview'}</button>
           <button type="button" className="ed-btn ed-go" onClick={() => setPublishing(true)}>Publish</button>
@@ -250,7 +254,7 @@ export function EditorShell({ editor, compact }: { editor: Editor; compact: bool
             </>
           )}
 
-          <Stage key={compact ? 'c' : 'r'} editor={editor} owner={user?.pubkey} assetUrls={assetUrls} compact={compact} onOpen={() => compact && setPart('content')} />
+          <Stage key={compact ? 'c' : 'r'} editor={editor} owner={user?.pubkey} assetUrls={assetUrls} compact={compact} onOpen={() => compact && setPart('content')} onLayouts={() => setPanel('layouts')} />
           {!compact && <DeviceNote auto={auto} device={device} editor={editor} />}
 
           {!compact && (wide || sel.length > 0) && (
@@ -260,7 +264,7 @@ export function EditorShell({ editor, compact }: { editor: Editor; compact: bool
           )}
         </div>
 
-        {compact && (sel.length > 0 && first ? (
+        {compact && !drawing && (sel.length > 0 && first ? (
           <>
             {part && !typing && (
               <Sheet title={sel.length > 1 ? sel.length + ' things' : widget(first.type)?.label ?? ''} onClose={() => setPart(null)}
@@ -275,7 +279,7 @@ export function EditorShell({ editor, compact }: { editor: Editor; compact: bool
               {sel.length === 1 && <button type="button" aria-pressed={part === 'content'} onClick={() => setPart(part === 'content' ? null : 'content')}><PenLine size={21} aria-hidden="true" />Edit</button>}
               <button type="button" aria-pressed={part === 'style' || part === 'arrange'} onClick={() => setPart(part === 'style' || part === 'arrange' ? null : sel.length === 1 ? 'style' : 'arrange')}><SlidersHorizontal size={21} aria-hidden="true" />Style</button>
               <button type="button" onClick={editor.duplicate}><Copy size={21} aria-hidden="true" />Copy</button>
-              <button type="button" aria-pressed={multi} onClick={() => editor.set({ multi: !multi })}><SquareStack size={21} aria-hidden="true" />Group</button>
+              <button type="button" aria-pressed={multi} onClick={() => editor.set({ multi: !multi })}><SquareStack size={21} aria-hidden="true" />{multi ? 'Tap more' : 'Select'}</button>
               <button type="button" onClick={() => editor.remove()}><Trash2 size={21} aria-hidden="true" />Delete</button>
             </nav>
           </>
@@ -295,16 +299,28 @@ export function EditorShell({ editor, compact }: { editor: Editor; compact: bool
         ))}
 
         {carried && <Ghosted thing={carried} />}
-        {note && <p className="ed-toast" role="status">{note}<button type="button" aria-label="Close" onClick={() => setNote('')}><X size={16} /></button></p>}
+        {/* Gone once anything else changes, when Undo would no longer mean this. */}
+        {note?.doc === doc && <p className="ed-toast" role="status">{note.text}{canUndo && <button type="button" className="ed-undo" onClick={() => { editor.undo(); setNote(null); }}>Undo</button>}<button type="button" aria-label="Close" onClick={() => setNote(null)}><X size={16} /></button></p>}
         {publishing && <PublishDialog editor={editor} onClose={() => setPublishing(false)} />}
-        {layouts && (
-          <div className="ed-over" role="dialog" aria-modal="true" aria-label="Layouts">
-            <header><h2>Pick a layout</h2><button type="button" className="ed-icon" aria-label="Close" onClick={() => setLayouts(false)}><X size={22} /></button></header>
-            <LayoutGallery phone={compact} pick={applyLayout} />
-          </div>
-        )}
+        {tips && !drawing && <Tips compact={compact} onClose={closeTips} />}
       </div>
     </SpaceContext>
+  );
+}
+
+function Tips({ compact, onClose }: { compact: boolean; onClose: () => void }) {
+  const lines = compact
+    ? [['Add', 'puts something new on the page.'], ['Tap', 'to select. Then drag to move, or pinch to resize.'], ['Hold', 'to pick something up right away.'], ['Layouts', 'is where you start over.'], ['The phone and computer buttons', 'up top switch between your two layouts.']]
+    : [['Drag', 'things in from the left, or click to drop them in the middle.'], ['Click', 'anything to change it. Settings open on the right.'], ['Double-click', 'text to type.'], ['Layouts', 'is where you start over.'], ['The phone button', 'up top shows how your page looks on a phone, and you can rearrange that, too.']];
+  return (
+    <div className="ed-tips" role="dialog" aria-label="How to use the editor">
+      <img src="/icon.svg" alt="" />
+      <div>
+        <h2>How to build your page</h2>
+        <ul>{lines.map(([what, does]) => <li key={what}><b>{what}</b> {does}</li>)}</ul>
+        <button type="button" className="ed-btn ed-lime" onClick={onClose}>Start building</button>
+      </div>
+    </div>
   );
 }
 

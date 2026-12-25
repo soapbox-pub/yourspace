@@ -96,6 +96,11 @@ export function backgroundStyle(bg: Background, src?: string, zoom = 1): React.C
     sizes.push(bg.fit === 'cover' ? 'cover' : `${Math.round(200 * bg.scale * zoom)}px`);
     repeats.push(bg.fit === 'cover' ? 'no-repeat' : 'repeat');
   }
+  if (bg.fade && !src) {
+    layers.push('linear-gradient(180deg, ' + bg.color + ', ' + bg.fade + ')');
+    sizes.push('100% 100%');
+    repeats.push('no-repeat');
+  }
   return {
     backgroundColor: bg.color,
     backgroundImage: layers.join(', ') || undefined,

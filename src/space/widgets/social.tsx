@@ -11,7 +11,7 @@ import {
   useArticles, useBadges, useComments, useDelete, useFriends, useFriendship, useMood, useMyFriends, useNeighbors,
   useNotes, useOwner, usePeople, usePhotos, usePost, useSetMood, useWall, type Badge, type Photo,
 } from '../nostr';
-import { Avatar, fill, Loading, Modal, NoteText, Panel, PersonLink, profileHref, useSignIn, when } from '../parts';
+import { Avatar, fill, Loading, Modal, NoteText, Panel, PersonLink, Pic, profileHref, useSignIn, when } from '../parts';
 import type { Field, WidgetDef } from './types';
 
 /** Widgets that are alive: people, posts, and places to leave a mark. All of it is read from and written to Nostr. */
@@ -279,11 +279,11 @@ function Photos({ el }: { el: El }) {
       <div className="y-photos" style={{ gridTemplateColumns: 'repeat(' + num(el.p.cols, 3, 1, 6) + ', minmax(0, 1fr))' }}>
         {photos.map((photo) => (
           <button key={photo.url} type="button" onClick={() => mode === 'view' && setOpen(photo)} aria-label={'Open ' + photo.alt} tabIndex={mode === 'view' ? 0 : -1}>
-            <img src={photo.url} alt={photo.alt} loading="lazy" draggable={false} />
+            <Pic src={photo.url} alt={photo.alt} />
           </button>
         ))}
       </div>
-      {open && <Modal title={open.alt} onClose={() => setOpen(null)} wide><img className="y-photo-big" src={open.url} alt={open.alt} /></Modal>}
+      {open && <Modal title={open.alt} onClose={() => setOpen(null)} wide><Pic className="y-photo-big" src={open.url} alt={open.alt} /></Modal>}
     </Panel>
   );
 }
@@ -507,7 +507,7 @@ export const SOCIAL: WidgetDef[] = [
   },
   {
     type: 'photos', label: 'Photo album', hint: 'Pictures you’ve posted', shelf: 'social', size: [420, 420], boxed: true, min: [120, 120],
-    p: { title: '{name}’s pics', count: 9, cols: 3 }, fields: [TITLE, COUNT(30), COLS(6)], render: (el) => <Photos el={el} />,
+    p: { title: '{name}’s pics', count: 9, cols: 3 }, fields: [TITLE, { k: 'pics', label: 'Your own pictures', kind: 'images', note: 'Leave this empty to show pictures you’ve posted on Nostr.' }, COUNT(30), COLS(6)], render: (el) => <Photos el={el} />,
   },
   {
     type: 'mood', label: 'Mood', hint: 'Your status, or what’s playing', shelf: 'social', size: [300, 90], boxed: true, min: [120, 50],
@@ -527,7 +527,7 @@ export const SOCIAL: WidgetDef[] = [
     p: {}, fields: [], render: (el) => <Network el={el} />,
   },
   {
-    type: 'webring', label: 'Webring', hint: 'Previous, random, next page', shelf: 'fun', size: [340, 130], boxed: true, min: [200, 100],
+    type: 'webring', label: 'Webring', hint: 'Previous, random, next page', shelf: 'interact', size: [340, 130], boxed: true, min: [200, 100],
     p: { title: 'YourSpace webring' }, fields: [TITLE], render: (el) => <Webring el={el} />,
   },
 ];

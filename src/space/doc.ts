@@ -45,6 +45,8 @@ export interface El {
   fx?: string;
   /** Opacity, 0 to 1. */
   op?: number;
+  /** Elements with the same group id are picked and moved together. */
+  g?: string;
 }
 
 export interface Page {
@@ -54,6 +56,8 @@ export interface Page {
   title: string;
   els: El[];
   auto: Device | null;
+  /** Left out of the page menu. Pop-ups and tabs are usually hidden. */
+  hidden?: boolean;
 }
 
 export interface ThemeColors {
@@ -83,6 +87,8 @@ export interface Theme {
 
 export interface Background {
   color: string;
+  /** The colour it fades to, or ''. */
+  fade?: string;
   color2: string;
   pattern: string;
   /** Pattern tile size multiplier. */
@@ -105,6 +111,10 @@ export interface SpaceDoc {
   /** Cursor preset id, or '' for the ordinary one. */
   cursor: string;
   trail: boolean;
+  /** False when the author doesn't want others starting from this page. */
+  copy?: boolean;
+  /** Whose page this layout started from. */
+  credit?: string;
   pages: Page[];
 }
 
@@ -138,6 +148,7 @@ export const str = (v: unknown, fallback = '', max = 20000): string => (typeof v
 export const num = (v: unknown, fallback: number, min = -20000, max = 60000): number =>
   typeof v === 'number' && Number.isFinite(v) ? Math.min(max, Math.max(min, v)) : fallback;
 
+const HEX_KEY = /^[0-9a-f]{64}$/;
 const HEX = /^#[0-9a-f]{6}([0-9a-f]{2})?$/i;
 export const isHex = (v: unknown): v is string => typeof v === 'string' && HEX.test(v);
 const hex = (v: unknown, fallback: string) => (isHex(v) ? v : fallback);
@@ -206,6 +217,7 @@ export function parseDoc(input: unknown, fallbackTheme: Theme): SpaceDoc {
       id: str(page.id, uid(), 40),
       slug,
       title: str(page.title, index ? 'Untitled' : 'Home', 80),
+      ...(page.hidden === true && index > 0 ? { hidden: true } : {}),
       auto: page.auto === 'm' || page.auto === 'd' ? page.auto : null,
       els: (Array.isArray(page.els) ? page.els : []).slice(0, MAX_ELS).flatMap((item): El[] => {
         const el = obj(item);
@@ -219,6 +231,7 @@ export function parseDoc(input: unknown, fallbackTheme: Theme): SpaceDoc {
         if ((MOTIONS as readonly string[]).includes(str(el.fx)) && el.fx !== 'none') out.fx = str(el.fx);
         const op = num(el.op, 1, 0.05, 1);
         if (op < 1) out.op = op;
+        if (el.g) out.g = str(el.g, '', 40);
         return [out];
       }),
     };
@@ -229,11 +242,12 @@ export function parseDoc(input: unknown, fallbackTheme: Theme): SpaceDoc {
     v: 1,
     title: str(raw.title, 'My space', 120),
     description: str(raw.description, '', 400),
-    owner: /^[0-9a-f]{64}$/.test(str(raw.owner)) ? str(raw.owner) : undefined,
+    owner: HEX_KEY.test(str(raw.owner)) ? str(raw.owner) : undefined,
     updated: num(raw.updated, 0, 0, 1e11),
     theme,
     bg: {
       color: hex(bg.color, theme.c.bg),
+      ...(isHex(bg.fade) ? { fade: bg.fade } : {}),
       color2: hex(bg.color2, theme.c.accent),
       pattern: str(bg.pattern, 'none', 30),
       scale: num(bg.scale, 1, 0.3, 4),
@@ -244,6 +258,8 @@ export function parseDoc(input: unknown, fallbackTheme: Theme): SpaceDoc {
     weather: (WEATHERS as readonly string[]).includes(str(raw.weather)) ? str(raw.weather) : 'none',
     cursor: str(raw.cursor, '', 30),
     trail: raw.trail === true,
+    ...(raw.copy === false ? { copy: false } : {}),
+    ...(HEX_KEY.test(str(raw.credit)) ? { credit: str(raw.credit) } : {}),
     pages,
   };
 }

@@ -64,6 +64,9 @@ export async function getAsset(sha256: string): Promise<Blob | undefined> {
   }
 }
 
+/** Keeps bytes that are already known to match their hash. */
+export const putAsset = (sha256: string, blob: Blob) => run('readwrite', (store) => store.put(blob, sha256));
+
 const urls = new Map<string, Promise<string | undefined>>();
 
 /** An object URL for an asset this browser holds. */

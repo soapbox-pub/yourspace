@@ -1,155 +1,32 @@
-import { useEffect, useMemo, useRef, useState, type PointerEvent as ReactPointerEvent } from 'react';
+import { useRef, useState } from 'react';
 import {
-  AlignCenterHorizontal, AlignCenterVertical, AlignEndHorizontal, AlignEndVertical, AlignStartHorizontal, AlignStartVertical, ArrowDown, ArrowUp, BringToFront,
-  ChevronDown, ChevronUp, Copy, Eye, EyeOff, Lock, LockOpen, Plus, Search, SendToBack, Trash2, WandSparkles,
+  AlignCenterHorizontal, AlignCenterVertical, AlignEndHorizontal, AlignEndVertical, AlignStartHorizontal, AlignStartVertical, AppWindow, ArrowDown, ArrowUp,
+  BringToFront, ChevronDown, ChevronUp, Copy, Eye, EyeOff, Group, Lock, LockOpen, Plus, SendToBack, Trash2, Ungroup, WandSparkles,
 } from 'lucide-react';
 import { useNostr } from '@nostrify/react';
 import { useQuery } from '@tanstack/react-query';
 
-import { useGifSearch } from '@/hooks/useGifSearch';
+import { useCurrentUser } from '@/hooks/useCurrentUser';
 import { gifUrl } from '@/lib/gifcities';
 
 import { contrast, inkOn, shade } from '../color';
+import { useSharedThemes, useShareTheme } from '../community';
 import { cursorPresets } from '../cursors';
-import { MOTIONS, num, PANELS, str, WEATHERS, type El, type Props, type SpaceDoc, type Theme } from '../doc';
+import { MOTIONS, num, str, WEATHERS, type El, type SpaceDoc, type Theme } from '../doc';
+import { useSignIn } from '../parts';
 import { TILES, backgroundStyle } from '../patterns';
 import { STICKERS } from '../stickers';
-import { TEMPLATES, templateDoc, type Template } from '../templates';
 import { themeFromDitto, THEMES, type ThemePreset } from '../themes';
-import { Thumb } from '../Space';
 import { backgroundPresets } from '../wallpapers';
-import { fieldsOf, widget, WIDGETS } from '../widgets';
-import { LOOKS, type WidgetDef } from '../widgets/types';
-import { ColorField, FieldControl, FileButton, FontField, Range, Row, Toggle } from './fields';
+import { fieldsOf, widget } from '../widgets';
+import { ColorField, FieldControl, FileButton, FontField, LookPicker, Range, Row, Toggle } from './fields';
 import { useEditor, usePage, type Editor } from './store';
 import './editor.css';
 
-/* ---- adding things ---- */
-
-export interface NewThing {
-  type: string;
-  p?: Props;
-  size?: [number, number];
-}
-
-/** Starts dragging something new out of a panel. A plain click or tap adds it instead. */
-export type Grab = (thing: NewThing, event: ReactPointerEvent) => void;
-
-const SHELVES = [
-  { id: 'social', label: 'Social' }, { id: 'basics', label: 'Basics' }, { id: 'fun', label: 'Fun' }, { id: 'stickers', label: 'Stickers' }, { id: 'gifs', label: 'GIFs' },
-] as const;
-
-export function AddPanel({ grab, editor, onAdd }: { grab: Grab; editor: Editor; onAdd: (thing: NewThing) => void }) {
-  const [shelf, setShelf] = useState<(typeof SHELVES)[number]['id']>('social');
-  return (
-    <>
-      <div className="ed-chips" role="tablist" aria-label="Kinds of things to add">
-        {SHELVES.map(({ id, label }) => <button key={id} type="button" role="tab" aria-selected={shelf === id} onClick={() => setShelf(id)}>{label}</button>)}
-      </div>
-      {shelf === 'basics' && <TextStarters grab={grab} onAdd={onAdd} />}
-      {(shelf === 'social' || shelf === 'basics' || shelf === 'fun') && (
-        <div className="ed-cards">
-          {WIDGETS.filter((def) => def.shelf === shelf && def.type !== 'text').map((def) => <WidgetCard key={def.type} def={def} grab={grab} editor={editor} onAdd={onAdd} />)}
-        </div>
-      )}
-      {shelf === 'stickers' && (
-        <div className="ed-stickers">
-          {STICKERS.map(({ id, label, Art, color, tall }) => (
-            <button key={id} type="button" title={label} aria-label={label} onPointerDown={(event) => grab({ type: 'sticker', p: { id }, size: [110, 110 * (tall ?? 1)] }, event)} onClick={(event) => event.detail === 0 && onAdd({ type: 'sticker', p: { id }, size: [110, 110 * (tall ?? 1)] })}><Art color={color} /></button>
-          ))}
-        </div>
-      )}
-      {shelf === 'gifs' && <GifShelf grab={grab} onAdd={onAdd} />}
-    </>
-  );
-}
-
-const STARTERS: { label: string; style: React.CSSProperties; thing: NewThing }[] = [
-  { label: 'Big title', style: { fontSize: 24, fontWeight: 800 }, thing: { type: 'text', p: { t: 'BIG TITLE', z: 64, f: '@title', a: 'center' }, size: [520, 74] } },
-  { label: 'Heading', style: { fontSize: 18, fontWeight: 700 }, thing: { type: 'text', p: { t: 'a heading', z: 32, f: '@title' }, size: [360, 40] } },
-  { label: 'Paragraph', style: { fontSize: 14 }, thing: { type: 'text', p: { t: 'Type a paragraph here. Say something about your day.', z: 16 }, size: [320, 50] } },
-  { label: 'Word art', style: { fontSize: 20, fontWeight: 800, color: '#b14dff', transform: 'skewY(-4deg)' }, thing: { type: 'text', p: { t: 'Word Art', z: 72, f: 'Anton', art: 'rainbow', a: 'center' }, size: [420, 84] } },
-];
-
-function TextStarters({ grab, onAdd }: { grab: Grab; onAdd: (thing: NewThing) => void }) {
-  return (
-    <div className="ed-starters">
-      {STARTERS.map(({ label, style, thing }) => <button key={label} type="button" style={style} onPointerDown={(event) => grab(thing, event)} onClick={(event) => event.detail === 0 && onAdd(thing)}>{label}</button>)}
-    </div>
-  );
-}
-
-function WidgetCard({ def, grab, onAdd }: { def: WidgetDef; grab: Grab; editor: Editor; onAdd: (thing: NewThing) => void }) {
-  const theme = THEMES[2];
-  const doc = useMemo<SpaceDoc>(() => {
-    const [w, h] = def.size;
-    const x = (960 - w * 1.0) / 2;
-    const f = { x, y: 0, w, h };
-    return {
-      v: 1, title: '', description: '', updated: 0, theme: theme.theme, bg: { ...theme.bg, pattern: 'none' }, weather: 'none', cursor: '', trail: false,
-      pages: [{ id: 'one', slug: '', title: 'Home', auto: null, els: [{ id: def.type, type: def.type, p: def.type === 'image' ? { ...def.p, src: '/crew/cat.svg' } : def.p, d: f, m: f }] }, ...(def.type === 'nav' ? [{ id: 'two', slug: 'pics', title: 'Pics', auto: null, els: [] }, { id: 'three', slug: 'blog', title: 'Blog', auto: null, els: [] }] : [])],
-    };
-  }, [def, theme]);
-  return (
-    // The preview has buttons of its own in it, so the card's button lies over the top.
-    <div className="ed-card">
-      <WidgetPicture doc={doc} def={def} />
-      <b>{def.label}</b>
-      <small>{def.hint}</small>
-      <button type="button" className="ed-cover" aria-label={'Add ' + def.label} onPointerDown={(event) => grab({ type: def.type }, event)} onClick={(event) => event.detail === 0 && onAdd({ type: def.type })} />
-    </div>
-  );
-}
-
-/** The widget itself, shrunk to fit its card. */
-function WidgetPicture({ doc, def }: { doc: SpaceDoc; def: WidgetDef }) {
-  const [w, h] = def.size;
-  const k = Math.min(132 / w, 84 / h, 0.62);
-  return (
-    <span className="ed-card-pic">
-      <span style={{ position: 'absolute', left: '50%', top: '50%', width: 960 * k, height: h * k, transform: 'translate(-50%, -50%)' }}>
-        <Thumb doc={doc} height={h * k} />
-      </span>
-    </span>
-  );
-}
-
-const GIF_IDEAS = ['under construction', 'email', 'welcome', 'fire', 'dancing', 'cat', 'star', 'heart', 'skull', 'new', 'alien', 'rainbow'];
-
-function GifShelf({ grab, onAdd }: { grab: Grab; onAdd: (thing: NewThing) => void }) {
-  const [text, setText] = useState('');
-  const [query, setQuery] = useState('under construction');
-  const [shown, setShown] = useState(24);
-  const gifs = useGifSearch(query);
-  useEffect(() => {
-    if (!text.trim()) return;
-    const timer = setTimeout(() => { setQuery(text.trim()); setShown(24); }, 500);
-    return () => clearTimeout(timer);
-  }, [text]);
-  return (
-    <>
-      <label className="ed-search"><Search size={16} aria-hidden="true" /><input value={text} placeholder="Search old GeoCities GIFs" aria-label="Search GIFs" onChange={(event) => setText(event.target.value)} /></label>
-      <div className="ed-chips">{GIF_IDEAS.map((idea) => <button key={idea} type="button" aria-selected={query === idea} onClick={() => { setText(''); setQuery(idea); setShown(24); }}>{idea}</button>)}</div>
-      {gifs.isPending && <p className="ed-hint">Digging through the archive. The first search takes a few seconds.</p>}
-      {gifs.error && <p className="ed-error">The GIF archive isn’t answering. Try again in a minute.</p>}
-      {gifs.data?.length === 0 && <p className="ed-hint">No GIFs for “{query}.”</p>}
-      <div className="ed-gifs">
-        {gifs.data?.slice(0, shown).map((gif) => {
-          const k = Math.min(1, 300 / Math.max(gif.width || 100, 1));
-          const thing: NewThing = { type: 'gif', p: { src: gifUrl(gif.checksum), alt: gif.text.slice(0, 80) }, size: [(gif.width || 100) * k, (gif.height || 100) * k] };
-          return <button key={gif.checksum} type="button" aria-label={gif.text || 'GIF'} onPointerDown={(event) => grab(thing, event)} onClick={(event) => event.detail === 0 && onAdd(thing)}><img src={gif.url} alt="" loading="lazy" draggable={false} /></button>;
-        })}
-      </div>
-      {(gifs.data?.length ?? 0) > shown && <button type="button" className="ed-btn" onClick={() => setShown(shown + 36)}>Show more GIFs</button>}
-      <p className="ed-hint">From GifCities, the Internet Archive’s GeoCities collection.</p>
-    </>
-  );
-}
-
-/* ---- themes and layouts ---- */
+/* ---- themes ---- */
 
 function swatchDoc(preset: ThemePreset): React.CSSProperties {
-  return { ...backgroundStyle(preset.bg, undefined, 0.5), borderRadius: 8 };
+  return { ...backgroundStyle(preset.bg, preset.bg.image || undefined, 0.5), borderRadius: 8 };
 }
 
 export function ThemeCard({ preset, on, pick }: { preset: ThemePreset; on: boolean; pick: () => void }) {
@@ -177,7 +54,33 @@ function useDittoTheme(owner?: string) {
   });
 }
 
-export function ThemePanel({ editor, owner, onLayouts }: { editor: Editor; owner?: string; onLayouts: () => void }) {
+function SharedThemes({ editor }: { editor: Editor }) {
+  const doc = useEditor(editor, (state) => state.doc);
+  const { user } = useCurrentUser();
+  const signIn = useSignIn();
+  const themes = useSharedThemes();
+  const share = useShareTheme();
+  const [name, setName] = useState('');
+  const [shown, setShown] = useState(12);
+  const current: ThemePreset = { theme: doc.theme, bg: doc.bg, weather: doc.weather, cursor: doc.cursor, trail: doc.trail };
+  return (
+    <>
+      <h3>Share this theme</h3>
+      <form className="ed-newpage" onSubmit={(event) => { event.preventDefault(); if (!user) signIn(); else if (name.trim()) share.mutate({ name: name.trim(), preset: current }, { onSuccess: () => setName('') }); }}>
+        <input className="ed-input" value={name} maxLength={60} placeholder="Name your theme" aria-label="Theme name" onChange={(event) => setName(event.target.value)} />
+        <button type="submit" className="ed-btn" disabled={share.isPending}>{share.isPending ? 'Sharing…' : 'Share'}</button>
+      </form>
+      {share.isSuccess && <p className="ed-hint" role="status">Shared. People can use this theme here and on Ditto.</p>}
+      {share.error && <p className="ed-error" role="alert">{share.error.message}</p>}
+      <h3>Themes from people</h3>
+      {themes.isPending && <p className="ed-hint">Loading themes…</p>}
+      <div className="ed-themes">{themes.data?.slice(0, shown).map(({ id, preset }) => <ThemeCard key={id} preset={preset} on={doc.theme.id === preset.theme.id} pick={() => editor.theme(preset)} />)}</div>
+      {(themes.data?.length ?? 0) > shown && <button type="button" className="ed-btn" onClick={() => setShown(shown + 24)}>Show more themes</button>}
+    </>
+  );
+}
+
+export function ThemePanel({ editor, owner }: { editor: Editor; owner?: string }) {
   const theme = useEditor(editor, (state) => state.doc.theme);
   const ditto = useDittoTheme(owner);
   const edit = (patch: Partial<Theme>, key: string) => editor.doc({ theme: { ...theme, ...patch, id: 'custom', name: 'Custom' } }, 'theme-' + key);
@@ -188,7 +91,6 @@ export function ThemePanel({ editor, owner, onLayouts }: { editor: Editor; owner
   ];
   return (
     <>
-      <button type="button" className="ed-btn ed-wide" onClick={onLayouts}>Swap the whole page for a layout</button>
       <p className="ed-hint">Themes change colors, fonts, and the background. Everything on the page stays where you put it.</p>
       <div className="ed-themes">
         {ditto.data && <ThemeCard preset={ditto.data} on={theme.id === 'ditto'} pick={() => editor.theme(ditto.data!)} />}
@@ -197,36 +99,11 @@ export function ThemePanel({ editor, owner, onLayouts }: { editor: Editor; owner
       <h3>Make your own theme</h3>
       <FontField label="Title font" value={theme.title} theme={theme} plain set={(title) => edit({ title }, 'title')} />
       <FontField label="Body font" value={theme.body} theme={theme} plain set={(body) => edit({ body }, 'body')} />
-      <Row label="Box style" htmlFor="ed-look">
-        <select id="ed-look" className="ed-input" value={theme.panel} onChange={(event) => edit({ panel: event.target.value }, 'panel')}>
-          {PANELS.map((id) => <option key={id} value={id}>{LOOKS.find(([key]) => key === id)?.[1]}</option>)}
-        </select>
-      </Row>
+      <Row label="Box style" stack><LookPicker value={theme.panel} theme={theme} plain set={(panel) => edit({ panel }, 'panel')} /></Row>
       <Range label="Corner rounding" value={theme.radius} min={0} max={32} step={1} set={(radius) => edit({ radius }, 'radius')} />
       {colors.map(([key, label]) => <ColorField key={key} label={label} value={theme.c[key]} theme={theme} plain set={paint(key)} />)}
+      <SharedThemes editor={editor} />
     </>
-  );
-}
-
-export function LayoutGallery({ pick, phone }: { pick: (template: Template | null) => void; phone: boolean }) {
-  return (
-    <div className="ed-layouts">
-      <button type="button" className="ed-layout ed-blank" onClick={() => pick(null)}>
-        <span><Plus size={34} aria-hidden="true" /></span><b>Blank page</b><small>Start from nothing</small>
-      </button>
-      {TEMPLATES.map((template) => <LayoutCard key={template.id} template={template} pick={() => pick(template)} height={phone ? 190 : 240} />)}
-    </div>
-  );
-}
-
-export function LayoutCard({ template, pick, height }: { template: Template; pick: () => void; height: number }) {
-  const doc = useMemo(() => templateDoc(template), [template]);
-  return (
-    <div className="ed-layout">
-      <Thumb doc={doc} height={height} className="ed-layout-pic" />
-      <b>{template.name}</b><small>{template.line}</small>
-      <button type="button" className="ed-cover" aria-label={'Use the ' + template.name + ' layout'} onClick={pick} />
-    </div>
   );
 }
 
@@ -243,6 +120,7 @@ export function BackgroundPanel({ editor }: { editor: Editor }) {
   return (
     <>
       <ColorField label="Background color" value={bg.color} theme={theme} plain set={(color) => editor.doc({ bg: { ...bg, color }, theme: { ...theme, c: { ...theme.c, bg: color } } }, 'bg-color')} />
+      <ColorField label="Fade to" value={bg.fade ?? ''} theme={theme} plain clearable set={(fade) => edit({ fade: fade || undefined }, 'fade')} />
       <h3>Patterns</h3>
       <div className="ed-tiles">
         <button type="button" aria-pressed={bg.pattern === 'none'} onClick={() => edit({ pattern: 'none' })}>None</button>
@@ -298,6 +176,7 @@ export function PagesPanel({ editor }: { editor: Editor }) {
             <input className="ed-input" value={page.title} aria-label="Page name" onChange={(event) => editor.renamePage(page.id, event.target.value)} />
             {i > 0 && (
               <>
+                <button type="button" className="ed-icon" aria-pressed={!!page.hidden} title={page.hidden ? 'Hidden from the page menu' : 'In the page menu'} aria-label={(page.hidden ? 'Show ' : 'Hide ') + page.title + ' in the page menu'} onClick={() => editor.hidePage(page.id, !page.hidden)}>{page.hidden ? <EyeOff size={16} /> : <Eye size={16} />}</button>
                 <button type="button" className="ed-icon" disabled={i === 1} aria-label={'Move ' + page.title + ' up'} onClick={() => editor.movePage(page.id, -1)}><ArrowUp size={16} /></button>
                 <button type="button" className="ed-icon" disabled={i === doc.pages.length - 1} aria-label={'Move ' + page.title + ' down'} onClick={() => editor.movePage(page.id, 1)}><ArrowDown size={16} /></button>
                 <button type="button" className="ed-icon" aria-label={'Delete ' + page.title} onClick={() => editor.removePage(page.id)}><Trash2 size={16} /></button>
@@ -310,8 +189,9 @@ export function PagesPanel({ editor }: { editor: Editor }) {
         <input className="ed-input" value={title} placeholder="Name a new page" aria-label="New page name" onChange={(event) => setTitle(event.target.value)} />
         <button type="submit" className="ed-btn"><Plus size={16} aria-hidden="true" />Add</button>
       </form>
-      <button type="button" className="ed-btn ed-wide" onClick={() => editor.addPage(title || 'Copy of ' + (doc.pages.find((page) => page.id === pageId)?.title ?? 'page'), true)}><Copy size={16} aria-hidden="true" />Copy the page you’re on</button>
-      <p className="ed-hint">The Page menu widget lists these for visitors. Every page shares one theme.</p>
+      <button type="button" className="ed-btn ed-wide" onClick={() => editor.addPage(title || 'Copy of ' + (doc.pages.find((page) => page.id === pageId)?.title ?? 'page'), { copy: true })}><Copy size={16} aria-hidden="true" />Copy the page you’re on</button>
+      <button type="button" className="ed-btn ed-wide" onClick={() => editor.addPage(title || 'Pop-up', { hidden: true })}><AppWindow size={16} aria-hidden="true" />Make a pop-up</button>
+      <p className="ed-hint">The Page menu widget lists these for visitors, except ones with the eye crossed out. To use a pop-up, give a button or picture a link to one.</p>
     </>
   );
 }
@@ -421,6 +301,8 @@ export function Inspector({ editor, part }: { editor: Editor; part?: 'content' |
               <button type="button" className="ed-icon" aria-label="Send to back" onClick={() => editor.order('back')}><SendToBack size={18} /></button>
             </div>
           </Row>
+          {!alone && !els.every((item) => item.g && item.g === el.g) && <button type="button" className="ed-btn ed-wide" onClick={editor.group}><Group size={16} aria-hidden="true" />Group these</button>}
+          {els.some((item) => item.g) && <button type="button" className="ed-btn ed-wide" onClick={editor.ungroup}><Ungroup size={16} aria-hidden="true" />Ungroup</button>}
           {alone && !el.lock && (
             <div className="ed-numbers">
               {([['x', 'X'], ['y', 'Y'], ['w', 'Width'], ['h', 'Height'], ['r', 'Tilt']] as const).map(([key, label]) => (

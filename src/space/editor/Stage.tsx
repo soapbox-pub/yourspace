@@ -5,10 +5,12 @@ import { SpaceContext, type SpaceContextValue } from '../context';
 import { cursorValue } from '../cursors';
 import { pageHeight, str, WIDTH, type Device, type El, type Frame } from '../doc';
 import { bounds, snap } from '../layout';
-import { Backdrop, Inside, placement, themeVars } from '../Space';
+import { Inside, placement } from '../Canvas';
+import { Backdrop, themeVars } from '../Space';
 import { artStyle, textStyle } from '../textStyle';
 import { Weather } from '../Weather';
 import { widget } from '../widgets';
+import { DrawLayer } from './DrawLayer';
 import { handleCursor, resize, scaleBy, settleAngle, type Handle } from './geometry';
 import { useEditor, usePage, type Editor } from './store';
 
@@ -29,6 +31,8 @@ interface StageProps {
   compact: boolean;
   /** Double-click on something that isn't text. */
   onOpen: () => void;
+  /** Asks for the list of layouts, from an empty page. */
+  onLayouts: () => void;
 }
 
 type Point = { x: number; y: number };
@@ -95,8 +99,8 @@ function Typing({ el, device, editor }: { el: El; device: Device; editor: Editor
 const CORNERS: Handle[] = ['nw', 'ne', 'se', 'sw'];
 const SIDES: Handle[] = ['n', 'e', 's', 'w'];
 
-export function Stage({ editor, owner, assetUrls, compact, onOpen }: StageProps) {
-  const { doc, device, sel, typing, live, guides, multi } = useEditor(editor, (state) => state);
+export function Stage({ editor, owner, assetUrls, compact, onOpen, onLayouts }: StageProps) {
+  const { doc, device, sel, typing, live, guides, multi, drawing } = useEditor(editor, (state) => state);
   const page = usePage(editor);
   const scroller = useRef<HTMLDivElement>(null);
   const canvas = useRef<HTMLDivElement>(null);
@@ -448,7 +452,10 @@ export function Stage({ editor, owner, assetUrls, compact, onOpen }: StageProps)
         const el = page.els.find((item) => item.id === id);
         if (!el || el.lock) return;
         if (el.type === 'text') editor.select([el.id], el.id);
-        else onOpen();
+        else {
+          if (el.g) editor.select([el.id], null, true);
+          onOpen();
+        }
       }}
     >
       <SpaceContext value={context}>
@@ -463,8 +470,13 @@ export function Stage({ editor, owner, assetUrls, compact, onOpen }: StageProps)
             </div>
 
             {!page.els.length && (
-              <p className="ed-empty">{compact ? 'Tap Add to put the first thing on this page.' : 'Drag something in from the left to start this page.'}</p>
+              <div className="ed-empty">
+                <p>{compact ? 'This page is empty. Tap Add to put something on it.' : 'This page is empty. Drag something in from the left.'}</p>
+                <button type="button" className="ed-btn" onPointerDown={(event) => event.stopPropagation()} onClick={onLayouts}>Start from a layout</button>
+              </div>
             )}
+
+            {drawing && <DrawLayer editor={editor} theme={doc.theme} width={width} height={height + (compact ? 0 : 100)} scale={scale} />}
 
             {guides.map((guide, i) => (
               <span

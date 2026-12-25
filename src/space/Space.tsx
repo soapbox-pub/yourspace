@@ -1,14 +1,15 @@
-import { memo, useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties } from 'react';
 
+import { Canvas } from './Canvas';
 import { inkOn } from './color';
 import { SpaceContext, type SpaceContextValue } from './context';
 import { cursorValue } from './cursors';
-import { pageHeight, WIDTH, type Device, type El, type Page, type SpaceDoc, type Theme } from './doc';
+import { pageHeight, WIDTH, type Device, type SpaceDoc, type Theme } from './doc';
 import { fontStack, loadFont } from './fonts';
-import { useMedia } from './parts';
+import { Inset } from './Inset';
+import { Modal, useMedia } from './parts';
 import { backgroundStyle } from './patterns';
 import { Weather } from './Weather';
-import { widget } from './widgets';
 
 /** Draws a document. The same components draw the published page, the editor's canvas, and theme previews. */
 
@@ -33,38 +34,6 @@ export function useFonts(doc: SpaceDoc) {
   useEffect(() => {
     names.split('|').forEach((name) => void loadFont(name));
   }, [names]);
-}
-
-/** One element's box. `spread` is how wide the window is in canvas pixels, for elements that stretch across it. */
-export function placement(el: El, device: Device, spread: number): CSSProperties {
-  const f = el[device];
-  const bleed = el.p.bleed === true;
-  return {
-    left: bleed ? (WIDTH[device] - spread) / 2 : f.x,
-    top: f.y,
-    width: bleed ? spread : f.w,
-    height: el.type === 'text' ? 'auto' : f.h,
-    minHeight: el.type === 'text' ? f.h : undefined,
-    transform: f.r ? 'rotate(' + f.r + 'deg)' : undefined,
-    opacity: el.op,
-  };
-}
-
-export const Inside = memo(function Inside({ el }: { el: El }): ReactNode {
-  const def = widget(el.type);
-  if (!def) return null;
-  return el.fx ? <div className={'y-fill y-fx-' + el.fx}>{def.render(el)}</div> : def.render(el);
-});
-
-export function Canvas({ page, device, scale, spread, children }: { page: Page; device: Device; scale: number; spread: number; children?: ReactNode }) {
-  return (
-    <div className="y-canvas" style={{ width: WIDTH[device], height: pageHeight(page, device), transform: 'scale(' + scale + ')' }}>
-      {page.els.map((el) => el[device].hide ? null : (
-        <div key={el.id} data-el={el.id} className="y-el" style={placement(el, device, spread)}><Inside el={el} /></div>
-      ))}
-      {children}
-    </div>
-  );
 }
 
 export function Backdrop({ doc, className, style, zoom }: { doc: SpaceDoc; className?: string; style?: CSSProperties; zoom?: number }) {
@@ -93,6 +62,9 @@ const NO_URLS = () => [];
 export function SpaceView({ doc, owner, slug, go, standalone = false, assetUrls = NO_URLS, device: fixed, minHeight = '100dvh' }: SpaceViewProps) {
   const ref = useRef<HTMLDivElement>(null);
   const [width, setWidth] = useState(0);
+  const [popup, setPopup] = useState<string | null>(null);
+  const closePopup = useCallback(() => setPopup(null), []);
+  const popped = popup === null ? undefined : doc.pages.find((item) => item.slug === popup);
   useFonts(doc);
 
   useLayoutEffect(() => {
@@ -109,7 +81,7 @@ export function SpaceView({ doc, owner, slug, go, standalone = false, assetUrls 
   const device: Device = fixed ?? (width && width < PHONE ? 'm' : 'd');
   const scale = device === 'm' ? width / WIDTH.m : Math.min(1, width / WIDTH.d);
   const context = useMemo<SpaceContextValue>(
-    () => ({ owner, mode: 'view', device, doc, theme: doc.theme, page, standalone, assetUrls, go }),
+    () => ({ owner, mode: 'view', device, doc, theme: doc.theme, page, standalone, assetUrls, go, popup: setPopup }),
     [owner, device, doc, page, standalone, assetUrls, go],
   );
 
@@ -123,6 +95,7 @@ export function SpaceView({ doc, owner, slug, go, standalone = false, assetUrls 
           </main>
         )}
         <Weather kind={doc.weather} trail={doc.trail} />
+        {popped && <Modal title={popped.title} onClose={closePopup}><Inset page={popped} /></Modal>}
       </div>
     </SpaceContext>
   );

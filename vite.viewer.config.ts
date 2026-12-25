@@ -1,3 +1,4 @@
+import { copyFileSync, readFileSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 
 import react from '@vitejs/plugin-react';
@@ -12,7 +13,18 @@ import { defineConfig } from 'vite';
  * arrive as something else.
  */
 export default defineConfig({
-  plugins: [react()],
+  plugins: [
+    react(),
+    {
+      // The runtime mini apps load, served to their frames as text.
+      name: 'napplet-prelude',
+      closeBundle() {
+        const to = 'public/viewer/napplet-prelude.js';
+        copyFileSync('node_modules/@napplet/shim/dist/prelude.global.js', to);
+        writeFileSync(to, readFileSync(to, 'utf8').replace(/\n\/\/# sourceMappingURL=.*\s*$/, '\n'));
+      },
+    },
+  ],
   publicDir: false,
   define: { 'process.env.NODE_ENV': '"production"' },
   build: {

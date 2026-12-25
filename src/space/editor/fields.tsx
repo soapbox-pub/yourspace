@@ -1,7 +1,7 @@
 import { useEffect, useId, useMemo, useRef, useState } from 'react';
 import { useNostr } from '@nostrify/react';
 import { useQuery } from '@tanstack/react-query';
-import { ArrowDown, ArrowUp, Check, ImagePlus, Music, Plus, Search, Trash2, X } from 'lucide-react';
+import { ArrowDown, ArrowUp, Check, ImagePlus, Music, Plus, Scissors, Search, Trash2, X } from 'lucide-react';
 import { nip19 } from 'nostr-tools';
 
 import { isNip05Like, resolveNip05 } from '@/lib/nip05';
@@ -16,9 +16,12 @@ import { FONT_PICKS, fontStack, loadFont } from '../fonts';
 import { toPerson, useMyFriends, usePeople } from '../nostr';
 import { Avatar, Pic } from '../parts';
 import { STICKERS } from '../stickers';
+import { FILTERS } from '../effects';
+import { themeVars } from '../Space';
 import { artStyle } from '../textStyle';
 import { wordArtStyles } from '../wordart';
-import type { Field } from '../widgets/types';
+import { LOOKS, type Field } from '../widgets/types';
+import { Cutout } from './Cutout';
 
 /** The controls in the settings panel, one for each kind of field a widget can have. */
 
@@ -202,6 +205,7 @@ export function FileButton({ accept, label, onAdd, kind = 'image' }: { accept: s
 function MediaField({ field, value, set }: { field: Field; value: string; set: (patch: Props) => void }) {
   const audio = field.kind === 'audio';
   const own = value.startsWith('asset:');
+  const [cutting, setCutting] = useState(false);
   return (
     <Row label={field.label} stack>
       {!audio && value && <Pic src={value} className="ed-pic" />}
@@ -209,6 +213,8 @@ function MediaField({ field, value, set }: { field: Field; value: string; set: (
         kind={audio ? 'audio' : 'image'} accept={audio ? 'audio/*' : 'image/*'} label={value ? 'Swap the file' : audio ? 'Add an MP3' : 'Add a picture'}
         onAdd={(asset, name) => set(audio ? { [field.k]: asset.ref, title: name } : { [field.k]: asset.ref })}
       />
+      {!audio && value && <button type="button" className="ed-btn" onClick={() => setCutting(true)}><Scissors size={16} aria-hidden="true" />Cut out the background</button>}
+      {cutting && <Cutout src={value} onClose={() => setCutting(false)} onSave={(ref) => { set({ [field.k]: ref, fit: 'contain', cut: 'none' }); setCutting(false); }} />}
       <input
         className="ed-input" value={own ? '' : value} placeholder={own ? 'Using a file you added' : 'or paste an https:// address'} aria-label={field.label + ' address'}
         onChange={(event) => set({ [field.k]: event.target.value })}
@@ -221,12 +227,13 @@ function MediaField({ field, value, set }: { field: Field; value: string; set: (
 
 function LinkField({ label, value, set }: { label: string; value: string; set: (value: string) => void }) {
   const { doc } = useSpace();
-  const isPage = value.startsWith('page:');
+  const isPage = /^(page|popup):/.test(value);
   return (
     <Row label={label} stack>
       <select className="ed-input" value={isPage ? value : 'url'} aria-label={label + ' goes to'} onChange={(event) => set(event.target.value === 'url' ? '' : event.target.value)}>
         <option value="url">A web address or npub</option>
-        {doc.pages.map((page) => <option key={page.id} value={'page:' + page.slug}>My page: {page.title}</option>)}
+        <optgroup label="Go to a page">{doc.pages.map((page) => <option key={page.id} value={'page:' + page.slug}>{page.title}</option>)}</optgroup>
+        {doc.pages.length > 1 && <optgroup label="Open a page as a pop-up">{doc.pages.slice(1).map((page) => <option key={page.id} value={'popup:' + page.slug}>{page.title}</option>)}</optgroup>}
       </select>
       {!isPage && <input className="ed-input" value={value} placeholder="example.com" inputMode="url" autoCapitalize="none" spellCheck={false} aria-label={label} onChange={(event) => set(event.target.value)} />}
     </Row>
@@ -358,16 +365,110 @@ function StickerField({ value, set }: { value: string; set: (value: string) => v
   );
 }
 
-/** One field, whatever its kind. */
-export function FieldControl({ field, p, theme, set }: { field: Field; p: Props; theme: Theme; set: (patch: Props, key?: string) => void }) {
-  const id = useId();
+function LinesField({ field, value, set }: { field: Field; value: PropValue; set: (value: PropValue) => void }) {
+  const rows = Array.isArray(value) ? value.map((row) => (Array.isArray(row) ? str(row[0]) : '')) : [];
+  const put = (next: string[]) => set(next.map((text) => [text, '']));
+  return (
+    <Row label={field.label} stack>
+      {rows.map((text, i) => (
+        <div key={i} className="ed-line">
+          <input className="ed-input" value={text} aria-label={field.label + ' ' + (i + 1)} onChange={(event) => put(rows.map((row, k) => (k === i ? event.target.value : row)))} />
+          <button type="button" className="ed-icon" aria-label={'Remove ' + (i + 1)} onClick={() => put(rows.filter((_, k) => k !== i))}><Trash2 size={16} /></button>
+        </div>
+      ))}
+      {rows.length < 12 && <button type="button" className="ed-btn" onClick={() => put([...rows, ''])}><Plus size={16} aria-hidden="true" />Add one</button>}
+    </Row>
+  );
+}
+
+function ImagesField({ field, value, set }: { field: Field; value: PropValue; set: (value: PropValue) => void }) {
+  const pics = Array.isArray(value) ? value.filter((pic): pic is string => typeof pic === 'string') : [];
+  const swap = (i: number, to: number) => {
+    const next = [...pics];
+    [next[i], next[to]] = [next[to], next[i]];
+    set(next);
+  };
+  return (
+    <Row label={field.label} stack>
+      <div className="ed-pics">
+        {pics.map((pic, i) => (
+          <span key={pic + i}>
+            <Pic src={pic} />
+            <button type="button" className="ed-icon" disabled={!i} aria-label={'Move picture ' + (i + 1) + ' earlier'} onClick={() => swap(i, i - 1)}><ArrowUp size={15} /></button>
+            <button type="button" className="ed-icon" aria-label={'Remove picture ' + (i + 1)} onClick={() => set(pics.filter((_, k) => k !== i))}><X size={15} /></button>
+          </span>
+        ))}
+      </div>
+      {pics.length < 40 && <FileButton accept="image/*" label="Add a picture" onAdd={(asset) => set([...pics, asset.ref])} />}
+    </Row>
+  );
+}
+
+function PagesField({ field, value, set }: { field: Field; value: PropValue; set: (value: PropValue) => void }) {
+  const { doc, page: here } = useSpace();
+  const slugs = Array.isArray(value) ? value.filter((slug): slug is string => typeof slug === 'string') : [];
+  const others = doc.pages.filter((page) => page.id !== here.id);
+  return (
+    <Row label={field.label} stack>
+      {others.map((page) => <Toggle key={page.id} label={page.title} on={slugs.includes(page.slug)} set={(on) => set(on ? [...slugs, page.slug] : slugs.filter((slug) => slug !== page.slug))} />)}
+      <p className="ed-hint">{others.length ? 'Hide these pages from the menu under Pages if visitors should only find them here.' : 'Make another page first, under Pages. Each one can be a tab.'}</p>
+    </Row>
+  );
+}
+
+/** Every style of box, drawn in the page's own theme. */
+export function LookPicker({ value, theme, set, plain }: { value: string; theme: Theme; set: (value: string) => void; plain?: boolean }) {
+  return (
+    <div className="ed-looks">
+      {LOOKS.filter(([id]) => !plain || id !== 'theme').map(([id, name]) => (
+        <button key={id} type="button" aria-pressed={(value || 'theme') === id} onClick={() => set(id)}>
+          <span className="y-vars" style={themeVars(theme)}><span className={'y-panel y-look-' + (id === 'theme' ? theme.panel : id)}><span className="y-head"><span className="y-head-text">Aa</span></span><span className="y-body" /></span></span>
+          {name}
+        </button>
+      ))}
+    </div>
+  );
+}
+
+function FilterPicker({ p, set }: { p: Props; set: (value: string) => void }) {
+  const src = p.src || (Array.isArray(p.pics) && p.pics[0]) || '/crew/cat.svg';
+  return (
+    <div className="ed-filters">
+      {FILTERS.map(([id, name, css]) => <button key={id} type="button" aria-pressed={str(p.xf) === id} onClick={() => set(id)}><Pic src={src} style={{ filter: css || undefined }} />{name}</button>)}
+    </div>
+  );
+}
+
+const DEFAULTS: Record<string, number> = { fs: 13, lh: 1.4, xb: 100, xc: 100, xs: 100, zoom: 100, px: 50, py: 50, ga: 180, xh: 0, xu: 0 };
+
+/** One field, whatever its kind, with its help text. */
+export function FieldControl(props: { field: Field; p: Props; theme: Theme; set: (patch: Props, key?: string) => void }) {
+  return <>{Control(props)}{props.field.note && <p className="ed-hint">{props.field.note}</p>}</>;
+}
+
+function Control({ field, p, theme, set }: { field: Field; p: Props; theme: Theme; set: (patch: Props, key?: string) => void }) {
+  const id = 'ed-field-' + field.k;
   const value = p[field.k];
   const put = (next: PropValue) => set({ [field.k]: next }, field.k);
   switch (field.kind) {
     case 'text':
       return <Row label={field.label} stack htmlFor={id}><input id={id} className="ed-input" value={str(value)} placeholder={field.placeholder} onChange={(event) => put(event.target.value)} /></Row>;
     case 'area':
-      return <Row label={field.label} stack htmlFor={id}><textarea id={id} className="ed-input" rows={4} value={str(value)} onChange={(event) => put(event.target.value)} /></Row>;
+      return <Row label={field.label} stack htmlFor={id}><textarea id={id} className="ed-input" rows={4} value={str(value)} placeholder={field.placeholder} onChange={(event) => put(event.target.value)} /></Row>;
+    case 'code':
+      return <Row label={field.label} stack htmlFor={id}><textarea id={id} className="ed-input ed-code" rows={field.k === 'html' ? 8 : 5} value={str(value)} spellCheck={false} autoCapitalize="none" autoCorrect="off" onChange={(event) => put(event.target.value)} /></Row>;
+    case 'date':
+      return <Row label={field.label} stack htmlFor={id}><input id={id} type="datetime-local" className="ed-input" value={str(value)} onChange={(event) => put(event.target.value)} /></Row>;
+    case 'look':
+      return <Row label={field.label} stack><LookPicker value={str(value)} theme={theme} set={put} /></Row>;
+    case 'filter':
+      return <Row label={field.label} stack><FilterPicker p={p} set={put} /></Row>;
+    case 'lines':
+      return <LinesField field={field} value={value ?? []} set={put} />;
+    case 'images':
+      return <ImagesField field={field} value={value ?? []} set={put} />;
+    case 'pages':
+      return <PagesField field={field} value={value ?? []} set={put} />;
     case 'select':
       return (
         <Row label={field.label} htmlFor={id}>
@@ -379,7 +480,7 @@ export function FieldControl({ field, p, theme, set }: { field: Field; p: Props;
     case 'toggle':
       return <Toggle label={field.label} on={value === true} set={put} />;
     case 'range': {
-      const fallback = field.k === 'fs' ? 13 : field.k === 'lh' ? 1.4 : field.min ?? 0;
+      const fallback = DEFAULTS[field.k] ?? field.min ?? 0;
       return <Range label={field.label} value={num(value, fallback)} min={field.min ?? 0} max={field.max ?? 100} step={field.step ?? 1} set={put} />;
     }
     case 'color':

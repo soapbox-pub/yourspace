@@ -8,7 +8,12 @@ Live at [yourspace.live](https://yourspace.live).
 
 - Start from 12 layouts or a blank page, and switch between 14 themes without moving anything.
 - Drag, resize, rotate, layer, lock, and animate anything, with snapping, undo, and multiple pages.
-- Add 31 widgets. The social ones read from and write to Nostr: Top 8, wall, friends list, comments, posts, photos, mood, badges, contact box, and a webring.
+- Add 43 widgets. The social ones read from and write to Nostr: Top 8, wall, friends list, comments, posts, photos, mood, badges, polls, reactions, a shop, events, and a webring.
+- Add mini apps: any napplet (NIP-5D) that can run without a login works on a page.
+- Embed Spotify, SoundCloud, maps, TikTok, forms, Nostr posts, and other sites, or write your own HTML, CSS, and JavaScript.
+- Draw on the page, cut backgrounds out of pictures, and add filters, shadows, and gradients.
+- Turn any page of your site into a pop-up or a tab.
+- Share themes and sticker packs, and start from the layout of any published page whose author allows copying.
 - Edit on a phone. Tap to pick, drag to move, pinch to resize, hold to pick up.
 - Arrange the computer and phone layouts separately, or design one and let YourSpace work out the other.
 - Build without an account. You need a key to publish.
@@ -25,6 +30,8 @@ People on Nostr who haven't made a page get a plain one at `/npub1…`, `/name@s
 - `src/space/Space.tsx` draws a page. The app, the editor, and published sites all use it.
 - `src/space/editor/` is the editor. `store.ts` has the state and every change; `Stage.tsx` has the mouse and touch handling.
 - `src/space/site.ts` publishes and fetches pages.
+- `src/space/sandbox.ts` runs code the app didn't write in sealed frames on iframe.diy. `napplets.ts` is the host for mini apps, and `embeds.ts` turns links into frames.
+- `src/space/live.ts` has the Nostr behind polls, reactions, shops, events, tips, and the contact form. `community.ts` has shared themes, sticker packs, and layouts.
 - `src/viewer.tsx` is the script that ships inside each published page.
 
 `NIP.md` describes the published format and the events used.
