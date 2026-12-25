@@ -1,13 +1,23 @@
 import type { NostrSigner } from '@nostrify/nostrify';
 
-import { utf8ToBase64 } from '@/lib/sandbox/base64';
 import { sha256Hex } from './blobs';
-import { isPagePath, type NsiteFile } from './files';
+
+export interface SiteFile {
+  path: string;
+  blob: Blob;
+}
+
+/** JSON in an Authorization header: base64 of the UTF-8 bytes. */
+function utf8ToBase64(text: string): string {
+  let binary = '';
+  for (const byte of new TextEncoder().encode(text)) binary += String.fromCharCode(byte);
+  return btoa(binary);
+}
 
 /**
- * Putting an nsite on the network — `fetchNsite` run backwards.
+ * Putting an nsite on the network.
  *
- * The same two hops in reverse: every file's bytes go to Blossom servers,
+ * Two hops: every file's bytes go to Blossom servers,
  * addressed by hash, and then one signed manifest maps paths to those hashes.
  * Only the manifest is an event. The blobs are just bytes on servers nobody has
  * to trust, which is what the hash in each `path` tag is doing — a reader
@@ -93,23 +103,6 @@ function publishServers(servers: string[]): string[] {
 
     return [normalized];
   });
-}
-
-/**
- * A file's bytes as they would ship.
- *
- * `text` wins where a file has both, because that is the half the editor
- * writes to: an imported stylesheet keeps the object URL it arrived with, and
- * those bytes stop being current the moment it is edited.
- */
-async function fileBlob(file: NsiteFile): Promise<Blob> {
-  if (file.text !== undefined) return new Blob([file.text], { type: file.type });
-  if (!file.url) throw new Error('no contents');
-
-  const response = await fetch(file.url);
-  if (!response.ok) throw new Error('contents could not be read');
-
-  return response.blob();
 }
 
 /**
@@ -201,7 +194,7 @@ async function pooled<T>(items: T[], worker: (item: T) => Promise<void>): Promis
  * no, and there is nothing to publish after it.
  */
 export async function uploadSite(
-  files: NsiteFile[],
+  files: SiteFile[],
   { signer, servers, signal, onProgress }: UploadOptions,
 ): Promise<SiteUpload> {
   const targets = publishServers(servers);
@@ -214,16 +207,8 @@ export async function uploadSite(
   const failed: FailedUpload[] = [];
 
   for (const file of files) {
-    let blob: Blob;
-    try {
-      blob = await fileBlob(file);
-    } catch (error) {
-      failed.push({ path: file.path, reason: error instanceof Error ? error.message : 'unreadable' });
-      continue;
-    }
+    const { blob } = file;
 
-    // Digested here rather than read off `file.sha256`, which describes the
-    // bytes a file was imported with. These are the bytes going up.
     const sha256 = await sha256Hex(await blob.arrayBuffer());
     hashes.set(file.path, sha256);
 
@@ -295,44 +280,20 @@ export interface ManifestDetails {
   description?: string;
 }
 
-/**
- * The tags of a manifest event. The content of one is unused — an nsite is
- * entirely a set of tags.
- */
-export function manifestTags(upload: SiteUpload, details: ManifestDetails = {}): string[][] {
+/** NIP-5A's hash of a whole site version: its sorted `hash path` lines, hashed. */
+export async function aggregateHash(entries: { path: string; sha256: string }[]): Promise<string> {
+  const lines = entries.map(({ path, sha256 }) => sha256 + ' ' + path + '\n').sort().join('');
+  return sha256Hex(new TextEncoder().encode(lines).buffer as ArrayBuffer);
+}
+
+/** The tags of a manifest event. Its content is unused: an nsite is entirely a set of tags. */
+export async function manifestTags(upload: SiteUpload, details: ManifestDetails = {}): Promise<string[][]> {
   const tags = upload.entries.map(({ path, sha256 }) => ['path', path, sha256]);
-
+  tags.push(['x', await aggregateHash(upload.entries), 'aggregate']);
   for (const server of upload.servers) tags.push(['server', server]);
-
   const title = details.title?.trim();
   const description = details.description?.trim();
   if (title) tags.push(['title', title]);
   if (description) tags.push(['description', description]);
-
   return tags;
-}
-
-/** `/index.html` if the site has one, else the shallowest page — as `fetchNsite` picks it. */
-export function entryPage(files: NsiteFile[]): NsiteFile | undefined {
-  const pages = files.filter((file) => isPagePath(file.path));
-
-  return (
-    pages.find((page) => page.path === '/index.html') ??
-    pages.sort(
-      (a, b) => a.path.split('/').length - b.path.split('/').length || a.path.localeCompare(b.path),
-    )[0]
-  );
-}
-
-/**
- * A default title, taken from the entry page's own `<title>`.
- *
- * Parsed rather than matched with a regex so that an entity-escaped title
- * arrives as the text it renders as, which is what a `title` tag holds.
- */
-export function suggestedTitle(files: NsiteFile[]): string {
-  const entry = entryPage(files);
-  if (!entry?.text) return '';
-
-  return new DOMParser().parseFromString(entry.text, 'text/html').title.trim();
 }

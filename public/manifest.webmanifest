@@ -1,13 +1,16 @@
 {
   "name": "YourSpace",
   "short_name": "YourSpace",
-  "description": "Build a homepage that is actually yours, and publish it to Nostr as an nsite.",
+  "description": "Build your own homepage by dragging things onto it, and publish it with your Nostr key.",
   "start_url": "/",
   "scope": "/",
   "display": "standalone",
-  "background_color": "#0f172a",
-  "theme_color": "#8b5cf6",
-  "categories": ["social", "productivity"],
+  "background_color": "#4a1d7a",
+  "theme_color": "#131a3a",
+  "categories": [
+    "social",
+    "productivity"
+  ],
   "lang": "en",
   "dir": "ltr",
   "icons": [

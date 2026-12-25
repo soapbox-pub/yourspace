@@ -17,19 +17,6 @@ export interface BlossomServerMetadata {
   updatedAt: number;
 }
 
-/** A GifCities animation the user has placed on a page, and how often. */
-export interface GifUse {
-  /** Base32 digest naming the GIF on the archive's blob host. */
-  checksum: string;
-  /** Words describing it, used as the alt text when it is placed. */
-  text: string;
-  /** Intrinsic size, or 0 when the archive didn't record it. */
-  width: number;
-  height: number;
-  /** How many times it has been placed. */
-  uses: number;
-}
-
 export interface AppConfig {
   /** Current theme */
   theme: Theme;
@@ -43,36 +30,6 @@ export interface AppConfig {
    * are used.
    */
   useAppBlossomServers: boolean;
-  /**
-   * The domain sandboxed nsites are framed from. Each site gets its own
-   * subdomain of it, which is what keeps sites isolated from this app and from
-   * each other, so it must never be a domain this app is served from.
-   */
-  sandboxDomain: string;
-  /** Whose homepages fill the Discover feed. */
-  discoverPubkeys: string[];
-  /**
-   * Public nsite gateway, used to give a site an ordinary https URL. Only for
-   * link previews and "open in a new tab" — the app renders sites itself.
-   */
-  nsiteGatewayDomain: string;
-  /**
-   * RFC 6570 template for a page screenshot service, used to thumbnail sites.
-   * `{url}` is the target page.
-   *
-   * It must ask for the size `useScreenshot` expects, which is how that hook
-   * tells a finished screenshot from the placeholder served while one renders.
-   */
-  screenshotUrl: string;
-  /**
-   * GIFs the user has placed, most-used first, so the editor can offer them
-   * back without a search.
-   *
-   * Only the digest is kept. The URL is rebuilt from it, which keeps an edited
-   * config from putting anything of its own choosing into an `img` on the
-   * canvas — a same-origin frame, where a `src` is worth attacking.
-   */
-  frequentGifs: GifUse[];
 }
 
 export interface AppContextType {

@@ -121,7 +121,7 @@
   --popover: hsl(0 0% 100%);
   --popover-foreground: hsl(222.2 84% 4.9%);
 
-  --primary: hsl(258 90% 60%);
+  --primary: #8429e0;
   --primary-foreground: hsl(0 0% 100%);
 
   --secondary: hsl(210 40% 96.1%);
@@ -138,7 +138,7 @@
 
   --border: hsl(214.3 31.8% 91.4%);
   --input: hsl(214.3 31.8% 91.4%);
-  --ring: hsl(258 90% 60%);
+  --ring: #8429e0;
 
   --chart-1: hsl(12 76% 61%);
   --chart-2: hsl(173 58% 39%);
@@ -216,7 +216,7 @@
 
   :root {
     /* The bar's own row of controls, ignoring anything the device eats. */
-    --ys-bar-row: 2.5rem;
+    --ys-bar-row: 3.25rem;
 
     /*
      * How much of the top of the screen the fixed YourSpace bar occupies.

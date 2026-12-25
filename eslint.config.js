@@ -9,7 +9,7 @@ import htmlEslint from "@html-eslint/eslint-plugin";
 import customRules from "./eslint-rules/index.js";
 
 export default defineConfig(
-  globalIgnores(["dist", ".agents"]),
+  globalIgnores(["dist", "public/viewer", ".agents"]),
   {
     name: "app/ts",
     files: ["**/*.{ts,tsx}"],
@@ -41,6 +41,14 @@ export default defineConfig(
       "custom/no-placeholder-comments": "error",
       "no-warning-comments": ["error", { terms: ["fixme"] }],
     },
+  },
+  {
+    // A widget's components live beside the definition that lists its settings,
+    // and shared pieces beside their helpers. Editing one reloads the page
+    // instead of hot-swapping, which is a fair price for keeping them together.
+    name: "app/space",
+    files: ["src/space/**/*.tsx", "src/viewer.tsx"],
+    rules: { "react-refresh/only-export-components": "off" },
   },
   {
     name: "app/html",

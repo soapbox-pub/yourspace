@@ -1,121 +1,64 @@
+import { useCallback, useMemo } from 'react';
 import { useSeoMeta } from '@unhead/react';
-import { useMemo } from 'react';
-import { Link, useParams } from 'react-router-dom';
-import { nip19 } from 'nostr-tools';
+import { Link, useNavigate, useParams } from 'react-router-dom';
 
-import { NsiteFrame } from '@/components/NsiteFrame';
-import { Spinner } from '@/components/Spinner';
-import { Button } from '@/components/ui/button';
-import { Card, CardContent } from '@/components/ui/card';
-import { useAuthor } from '@/hooks/useAuthor';
+import { TopBar } from '@/components/TopBar';
+import { useCurrentUser } from '@/hooks/useCurrentUser';
 import { useNip05 } from '@/hooks/useNip05';
-import { useNsite } from '@/hooks/useNsite';
-import { ROOT_SITE_KIND, type NsiteRef } from '@/lib/nsite/manifest';
 import { tryParseUserParam } from '@/lib/userParam';
+import { usePerson } from '@/space/nostr';
+import { blossomUrls, usePublishedSpace } from '@/space/site';
+import { SpaceView } from '@/space/Space';
+import { settle, starterDoc } from '@/space/templates';
+import { measureText } from '@/space/textStyle';
+
+import { Haunting } from './Edit';
 import NotFound from './NotFound';
 
-/** A page filling everything below the bar, for the states that aren't a site. */
-function Shell({ children }: { children: React.ReactNode }) {
-  return (
-    <div className="ys-below-bar overflow-y-auto px-safe-or-6 pt-16 pb-safe-offset-16">
-      <div className="mx-auto max-w-md">{children}</div>
-    </div>
-  );
-}
-
+/**
+ * Somebody's space, at `/npub1…`, `/name@site.com`, or `/site.com`. People who
+ * haven't made one get the classic layout filled in from their Nostr profile,
+ * so every friend in a Top 8 leads somewhere.
+ */
 export function UserPage() {
-  const { user = '' } = useParams<{ user: string }>();
-
-  const parsed = useMemo(() => tryParseUserParam(user), [user]);
-
-  // Only a NIP-05 needs the network before we know whose page this is.
+  const { user: param = '', page: slug = '' } = useParams();
+  const parsed = useMemo(() => tryParseUserParam(param), [param]);
   const nip05 = useNip05(parsed?.kind === 'nip05' ? parsed.identifier : undefined);
-
   const pubkey = parsed?.kind === 'ref' ? parsed.ref.pubkey : nip05.data ?? undefined;
+  const { user } = useCurrentUser();
+  const person = usePerson(pubkey);
+  const site = usePublishedSpace(pubkey);
+  const navigate = useNavigate();
+  const go = useCallback((next: string) => navigate('/' + param + (next ? '/' + next : '')), [navigate, param]);
 
-  const siteRef: NsiteRef | undefined = useMemo(() => {
-    if (parsed?.kind === 'ref') return parsed.ref;
-    return pubkey ? { kind: ROOT_SITE_KIND, pubkey } : undefined;
-  }, [parsed, pubkey]);
-
-  const nsite = useNsite(siteRef);
-  const author = useAuthor(pubkey);
-
-  const displayName =
-    author.data?.metadata?.name ??
-    (pubkey ? `${nip19.npubEncode(pubkey).slice(0, 12)}…` : user);
-
-  const title = nsite.data?.tags.find(([name]) => name === 'title')?.[1];
+  const blank = useMemo(() => {
+    const doc = starterDoc();
+    return settle(doc, (el, width, scale) => measureText(el, doc.theme, width, scale));
+  }, []);
+  const doc = site.data?.doc ?? blank;
+  const servers = site.data?.servers;
+  const assetUrls = useMemo(() => blossomUrls(servers ?? []), [servers]);
 
   useSeoMeta({
-    title: title ? `${title} — YourSpace` : `${displayName} — YourSpace`,
-    description: nsite.data?.tags.find(([name]) => name === 'description')?.[1],
+    title: pubkey ? (site.data?.doc.title || person.name + '’s space') + ' · YourSpace' : 'YourSpace',
+    description: site.data?.doc.description || (pubkey ? person.name + '’s page on YourSpace' : undefined),
   });
 
-  // Nothing that names a page — an nsec, a note id, a typo.
-  if (!parsed) return <NotFound />;
+  if (!parsed || (parsed.kind === 'nip05' && !nip05.isPending && !pubkey)) return <NotFound />;
+  if (!pubkey || site.isPending) return <Haunting label="Knocking on the door…" />;
 
-  // Both of these are waits for a site to appear, so they look like the one
-  // the frame shows rather than like a document that isn't coming.
-  if (nip05.isPending && parsed.kind === 'nip05') {
-    return <Spinner className="ys-below-bar" />;
-  }
-
-  if (parsed.kind === 'nip05' && !pubkey) {
-    return (
-      <Shell>
-        <Card className="border-dashed">
-          <CardContent className="px-8 py-12 text-center">
-            <h1 className="mb-2 text-xl font-semibold">Nobody at that address</h1>
-            <p className="text-muted-foreground">
-              <span className="font-mono">{user}</span> doesn’t resolve to a Nostr key.
-              The domain may not publish a NIP-05 record for that name.
-            </p>
-          </CardContent>
-        </Card>
-      </Shell>
-    );
-  }
-
-  if (nsite.isPending) {
-    return <Spinner className="ys-below-bar" />;
-  }
-
-  if (!nsite.data) {
-    return (
-      <Shell>
-        <Card className="border-dashed">
-          <CardContent className="px-8 py-12 text-center">
-            <h1 className="mb-2 text-xl font-semibold">No page here yet</h1>
-            <p className="mb-6 text-muted-foreground">
-              {displayName} hasn’t published a homepage, or it isn’t on the relays
-              this app is reading from.
-            </p>
-            <Button asChild>
-              <Link to="/edit">Build yours</Link>
-            </Button>
-          </CardContent>
-        </Card>
-      </Shell>
-    );
-  }
-
-  // The site gets everything the bar doesn't. It scrolls itself, so the page
-  // around it must not also scroll — hence a fixed height rather than min-h.
-  //
-  // Deliberately no safe-area padding: this is somebody's whole website, and
-  // insetting it would frame it in a strip of app background. Running under
-  // the home indicator is what it does at its own URL too.
+  const mine = user?.pubkey === pubkey;
   return (
-    <div className="ys-below-bar">
-      <NsiteFrame
-        event={nsite.data}
-        siteRef={siteRef!}
-        title={title ?? `${displayName}’s homepage`}
-        className="h-full w-full border-0"
-      />
-    </div>
+    <>
+      <TopBar person={person} mine={mine} />
+      {site.error && <p className="relative z-10 bg-ys-yellow px-4 py-3 text-center font-semibold text-ys-navy">{site.error.message}</p>}
+      {site.data === null && (
+        <p className="relative z-10 flex flex-wrap items-center justify-center gap-x-4 gap-y-1 bg-ys-lime px-4 py-3 text-center font-semibold text-ys-navy">
+          {mine ? 'You haven’t made your page yet, so visitors see a plain one.' : person.name + ' hasn’t decorated yet. Everything below comes from their Nostr profile.'}
+          <Link to="/edit" className="underline underline-offset-4">{mine ? 'Make your page' : 'Make one of your own'}</Link>
+        </p>
+      )}
+      <SpaceView doc={doc} owner={pubkey} slug={slug} go={go} assetUrls={assetUrls} minHeight="calc(100dvh - var(--ys-bar))" />
+    </>
   );
 }
-
-export default UserPage;

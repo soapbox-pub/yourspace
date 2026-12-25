@@ -33,3 +33,6 @@ yarn.lock
 .env
 .env.*
 !.env.example
+
+# Built from src/viewer.tsx by `npm run viewer`
+public/viewer

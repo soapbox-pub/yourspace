@@ -1,32 +1,26 @@
-import { BrowserRouter, Route, Routes } from "react-router-dom";
-import { ScrollToTop } from "./components/ScrollToTop";
-import { TopBar } from "./components/TopBar";
+import { lazy, Suspense } from 'react';
+import { BrowserRouter, Route, Routes } from 'react-router-dom';
 
-import Index from "./pages/Index";
-import NotFound from "./pages/NotFound";
-import Edit from "./pages/Edit";
-import { UserPage } from "./pages/UserPage";
+import { ScrollToTop } from './components/ScrollToTop';
+import Index from './pages/Index';
+import NotFound from './pages/NotFound';
+import { UserPage } from './pages/UserPage';
+
+const Edit = lazy(() => import('./pages/Edit'));
 
 export function AppRouter() {
   return (
     <BrowserRouter>
       <ScrollToTop />
-      {/* Fixed, so every route below is offset by the bar's height rather than
-          each page having to account for it. */}
-      <TopBar />
-      <div className="pt-[var(--ys-bar)]">
+      <Suspense fallback={<div className="ys-sky min-h-dvh" />}>
         <Routes>
           <Route path="/" element={<Index />} />
           <Route path="/edit" element={<Edit />} />
-          {/*
-            Someone's page, addressed however they're known: an npub, a NIP-05
-            like `alex@gleasonator.com`, or a bare domain like `soapbox.pub`.
-          */}
           <Route path="/:user" element={<UserPage />} />
-          {/* ADD ALL CUSTOM ROUTES ABOVE THE CATCH-ALL "*" ROUTE */}
+          <Route path="/:user/:page" element={<UserPage />} />
           <Route path="*" element={<NotFound />} />
         </Routes>
-      </div>
+      </Suspense>
     </BrowserRouter>
   );
 }

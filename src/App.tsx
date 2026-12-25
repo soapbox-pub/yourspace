@@ -4,16 +4,14 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { createHead, UnheadProvider } from '@unhead/react/client';
 import { InferSeoMetaPlugin } from 'unhead/plugins';
-import { Suspense } from 'react';
 import NostrProvider from '@/components/NostrProvider';
 import { NostrSync } from '@/components/NostrSync';
 import { Toaster } from "@/components/ui/toaster";
 import { TooltipProvider } from "@/components/ui/tooltip";
 import { NostrLoginProvider } from '@nostrify/react/login';
 import { AppProvider } from '@/components/AppProvider';
-import { AppConfig } from '@/contexts/AppContext';
-import { APP_RELAYS } from '@/lib/appRelays';
-import { DISCOVER_PUBKEYS } from '@/lib/appNsites';
+import { SignInProvider } from '@/components/SignInProvider';
+import { DEFAULT_CONFIG } from '@/lib/defaultConfig';
 import AppRouter from './AppRouter';
 
 const head = createHead({
@@ -32,38 +30,19 @@ const queryClient = new QueryClient({
   },
 });
 
-const defaultConfig: AppConfig = {
-  theme: "light",
-  relayMetadata: APP_RELAYS,
-  blossomServerMetadata: {
-    servers: [
-      'https://blossom.ditto.pub/',
-      'https://blossom.dreamith.to/',
-      'https://blossom.primal.net/',
-    ],
-    updatedAt: 0,
-  },
-  useAppBlossomServers: true,
-  sandboxDomain: 'iframe.diy',
-  discoverPubkeys: DISCOVER_PUBKEYS,
-  nsiteGatewayDomain: 'shakespeare.to',
-  screenshotUrl: 'https://s.wordpress.com/mshots/v1/{url}?w=600&h=400',
-  frequentGifs: [],
-};
-
 export function App() {
   return (
     <UnheadProvider head={head}>
-      <AppProvider storageKey="nostr:app-config" defaultConfig={defaultConfig}>
+      <AppProvider storageKey="nostr:app-config" defaultConfig={DEFAULT_CONFIG}>
         <QueryClientProvider client={queryClient}>
           <NostrLoginProvider storageKey='nostr:login'>
             <NostrProvider>
               <NostrSync />
               <TooltipProvider>
                 <Toaster />
-                <Suspense>
+                <SignInProvider>
                   <AppRouter />
-                </Suspense>
+                </SignInProvider>
               </TooltipProvider>
             </NostrProvider>
           </NostrLoginProvider>

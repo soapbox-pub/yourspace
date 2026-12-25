@@ -1,13 +1,32 @@
-# Project Overview
+# YourSpace
 
-This project is a Nostr client application built with React 19.x, TailwindCSS 4.x, Vite, shadcn/ui, and Nostrify.
+YourSpace is a drag-and-drop homepage builder on Nostr. Read `README.md` for how the code is laid out and `NIP.md` for the published format before changing either.
+
+## Rules for this project
+
+- Everything a visitor sees on a page is drawn from `src/space` with plain CSS in `space.css`. Those files also ship inside published pages (`src/viewer.tsx`), so don't use Tailwind classes or app-only components there. `src/space/editor` is app-only.
+- A document can come from anybody. Check URLs with `sanitizeUrl` or `useMedia`, colors with `color()`, and font names with `cleanFont` before using them. Never render HTML from a document or an event.
+- Published pages carry the viewer they were published with, and old documents have to keep working. Add properties with defaults; don't rename or repurpose existing ones.
+- Try every change on a phone-sized screen with touch as well as on a computer.
+- No headings, buttons, or titles with the word "it"; `scripts/check-headings.mjs` checks.
+- Pushing `main` deploys to yourspace.live. Don't push without being asked.
+
+## Stack and its docs
+
+- NIP-5A (nsites): https://github.com/nostr-protocol/nips/blob/master/5A.md
+- npanel, the gateway serving yourspace.live, including link previews and the `spa` switch: https://github.com/soapbox-pub/npanel
+- Blossom, where files are stored: https://github.com/hzrd149/blossom
+- Nostrify: https://nostrify.dev
+- Ditto's kinds (wall, themes, badges): `NIP.md` in the Ditto repository
+- Fontsource CDN for fonts: https://fontsource.org/docs/getting-started/cdn
+- GifCities for GIFs: https://gifcities.org
 
 ## Technology Stack
 
 - **React 19.x**: hooks, concurrent rendering, ref-as-prop
 - **TailwindCSS 4.x**: utility-first styling
 - **Vite**: dev server and production bundler
-- **shadcn/ui**: unstyled accessible components on Radix UI + Tailwind (48+ components in `@/components/ui`)
+- **shadcn/ui**: unstyled accessible components on Radix UI + Tailwind (only the ones the app uses are in `@/components/ui`)
 - **Nostrify** (`@nostrify/react`): Nostr protocol framework
 - **React Router**: client-side routing with `BrowserRouter` and automatic scroll-to-top
 - **TanStack Query**: data fetching, caching, state

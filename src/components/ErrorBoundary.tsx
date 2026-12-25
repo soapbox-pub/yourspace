@@ -58,7 +58,7 @@ export class ErrorBoundary extends Component<ErrorBoundaryProps, ErrorBoundarySt
           <div className="max-w-md w-full space-y-4">
             <div className="text-center">
               <h2 className="text-2xl font-bold text-foreground mb-2">
-                Something went wrong
+                YourSpace hit an error
               </h2>
               <p className="text-muted-foreground">
                 An unexpected error occurred. The error has been reported.

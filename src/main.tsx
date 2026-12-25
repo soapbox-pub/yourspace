@@ -6,6 +6,7 @@ import './lib/polyfills.ts';
 import { ErrorBoundary } from '@/components/ErrorBoundary';
 import App from './App.tsx';
 import './index.css';
+import './space/space.css';
 
 import '@fontsource/fira-sans/400.css';
 import '@fontsource/fira-sans/600.css';
