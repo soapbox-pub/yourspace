@@ -91,11 +91,13 @@ function WidgetCard({ def, grab, onAdd }: { def: WidgetDef; grab: Grab; editor: 
     };
   }, [def, theme]);
   return (
-    <button type="button" className="ed-card" onPointerDown={(event) => grab({ type: def.type }, event)} onClick={(event) => event.detail === 0 && onAdd({ type: def.type })}>
+    // The preview has buttons of its own in it, so the card's button lies over the top.
+    <div className="ed-card">
       <WidgetPicture doc={doc} def={def} />
       <b>{def.label}</b>
       <small>{def.hint}</small>
-    </button>
+      <button type="button" className="ed-cover" aria-label={'Add ' + def.label} onPointerDown={(event) => grab({ type: def.type }, event)} onClick={(event) => event.detail === 0 && onAdd({ type: def.type })} />
+    </div>
   );
 }
 
@@ -220,10 +222,11 @@ export function LayoutGallery({ pick, phone }: { pick: (template: Template | nul
 export function LayoutCard({ template, pick, height }: { template: Template; pick: () => void; height: number }) {
   const doc = useMemo(() => templateDoc(template), [template]);
   return (
-    <button type="button" className="ed-layout" onClick={pick}>
+    <div className="ed-layout">
       <Thumb doc={doc} height={height} className="ed-layout-pic" />
       <b>{template.name}</b><small>{template.line}</small>
-    </button>
+      <button type="button" className="ed-cover" aria-label={'Use the ' + template.name + ' layout'} onClick={pick} />
+    </div>
   );
 }
 

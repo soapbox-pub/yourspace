@@ -124,7 +124,8 @@ img.ed-pic, span.ed-pic { width: 100%; height: 130px; object-fit: contain; borde
 .ed-chips [aria-selected='true'], .ed-chips [aria-pressed='true'] { background: #131a3a; color: #fff; }
 
 .ed-cards { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 9px; }
-.ed-card { display: flex; flex-direction: column; align-items: stretch; overflow: hidden; border: 2px solid #131a3a; border-radius: 11px; background: #fff; text-align: left; touch-action: pan-y; }
+.ed-cover { position: absolute; inset: 0; border-radius: 11px; cursor: pointer; touch-action: pan-y; }
+.ed-card { position: relative; display: flex; flex-direction: column; align-items: stretch; overflow: hidden; border: 2px solid #131a3a; border-radius: 11px; background: #fff; text-align: left; touch-action: pan-y; }
 .ed-card:hover { box-shadow: 0 4px 0 #131a3a55; transform: translateY(-2px); }
 .ed-card-pic { position: relative; display: block; height: 92px; overflow: hidden; background: #4a1d7a; }
 .ed-card b { padding: 7px 9px 0; font-size: 14px; }
@@ -182,7 +183,7 @@ img.ed-pic, span.ed-pic { width: 100%; height: 130px; object-fit: contain; borde
 .ed-over[role] { position: absolute; inset: 0; z-index: 50; display: flex; flex-direction: column; background: #f2e9ff; overflow: auto; padding-bottom: env(safe-area-inset-bottom); }
 .ed-over > header { position: sticky; top: 0; z-index: 2; display: flex; align-items: center; justify-content: space-between; padding: calc(12px + env(safe-area-inset-top)) 18px 12px; background: #f2e9ff; }
 .ed-layouts { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 250px), 1fr)); gap: 18px; width: 100%; max-width: 1280px; margin: 0 auto; padding: 6px 18px 40px; }
-.ed-layout { display: grid; align-content: start; color: #131a3a; text-align: left; cursor: pointer; }
+.ed-layout { position: relative; display: grid; align-content: start; color: #131a3a; text-align: left; cursor: pointer; }
 .ed-layout > :first-child { border: 3px solid #131a3a; border-radius: 12px; transition: transform 0.15s, box-shadow 0.15s; }
 .ed-layout:hover > :first-child { transform: translateY(-4px); box-shadow: 0 7px 0 #131a3a55; }
 .ed-layout b { margin-top: 9px; font: italic 800 20px 'Fira Sans Condensed', sans-serif; }
