@@ -176,9 +176,9 @@ function Phones() {
       <SlimeDrip className="absolute inset-x-0 top-0 h-24 w-full" />
       <div className="mx-auto grid max-w-6xl items-center gap-10 lg:grid-cols-[minmax(0,2fr)_minmax(0,3fr)]">
         <div>
-          <h2 className="ys-outline font-display text-4xl font-black italic sm:text-5xl">Phone and computer layouts, both yours</h2>
+          <h2 className="ys-outline font-display text-4xl font-black italic sm:text-5xl">Build from your phone</h2>
           <p className="mt-5 max-w-md rounded-xl bg-ys-navy/85 p-4 text-lg leading-relaxed">
-            Design on either one. YourSpace arranges the other for you, and you can switch over and rearrange that one too. The whole editor works with your thumbs: tap to pick, drag to move, pinch to resize.
+            Tap to select, drag to move, and pinch to resize. Design your page on a phone or a computer, and YourSpace arranges the other version for you. You can rearrange that version, too.
           </p>
         </div>
         <div className="relative pb-6 pr-[22%]">
